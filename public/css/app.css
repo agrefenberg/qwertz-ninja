@@ -1390,10 +1390,15 @@ button.cc-locked:hover::after { content: '+'; font-size: var(--fs-s); }
   color: var(--on-color-muted);
 }
 .trainer-text {
+  --tl: 2.1em;
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font-size: var(--fs-type);
-  line-height: 2.1;
-  height: calc(2.1em * 4);
+  line-height: var(--tl);
+  height: calc(var(--tl) * 4);
+  /* Jede zweite Zeile grau wie auf der PLN-Vorlage; die Streifen scrollen mit dem Text. */
+  background-image: linear-gradient(to bottom, transparent 0 50%, rgba(0, 0, 0, 0.055) 50% 100%);
+  background-size: 100% calc(var(--tl) * 2);
+  background-attachment: local;
   overflow: hidden;
   padding: 0 0.25rem;
   color: var(--text-pending);
@@ -1595,9 +1600,8 @@ button.cc-locked:hover::after { content: '+'; font-size: var(--fs-s); }
     font-size: var(--fs-l);
   }
   .trainer-text {
+    --tl: 1.85em;
     font-size: var(--fs-l);
-    line-height: 1.85;
-    height: calc(1.85em * 4);
   }
   .keyboard {
     margin-top: 0.6rem;
@@ -1746,6 +1750,30 @@ textarea.pln-area {
   line-height: 1.8;
   resize: vertical;
 }
+/* Spalten wie auf der Vorlage (fitColumns): Courier wie auf dem Blatt, jede zweite Zeile grau.
+   Die erste Hintergrundebene deckt den oberen Innenabstand ab, die Streifen beginnen bei Zeile 1. */
+textarea.pln-area.pln-cols {
+  --pln-lh: 36px;
+  --pln-pad: 1.25rem;
+  padding-top: var(--pln-pad);
+  font-family: 'Courier New', 'Liberation Mono', Courier, monospace;
+  line-height: var(--pln-lh);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow-y: scroll;
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(var(--surface), var(--surface)),
+    linear-gradient(to bottom, transparent 0 50%, rgba(0, 0, 0, 0.075) 50% 100%);
+  background-size:
+    100% var(--pln-pad),
+    100% calc(var(--pln-lh) * 2);
+  background-position:
+    0 0,
+    0 var(--pln-pad);
+  background-repeat: no-repeat, repeat-y;
+  background-attachment: local, local;
+}
 textarea.pln-area:focus {
   box-shadow: inset 0 0 0 3px var(--ink);
 }
@@ -1847,7 +1875,7 @@ textarea.pln-warmup {
   font-size: 15pt;
 }
 /* Note-1-Marke im Text: ein Strich ohne Breite, das Etikett steht darunter in einem eigenen
-   Zwischenraum (pln-mark-row), damit es kein Wort der Nachbarzeilen verdeckt. */
+   Zwischenraum (pln-space-mark), damit es kein Wort der Nachbarzeilen verdeckt. */
 .mark1-at {
   position: relative;
   display: inline-block;
@@ -1906,16 +1934,30 @@ textarea.pln-warmup {
   font-size: calc(var(--pln-pt) * 0.72);
   font-variant-numeric: tabular-nums;
 }
-/* Abstand nach je n Zeilen */
-.pln-plain .pln-gap,
-.pln-lines tr.pln-gap td {
-  padding-bottom: 0.9em;
+/* Jede zweite Zeile grau. Hintergründe druckt der Browser sonst nicht mit. */
+.pln-plain .pln-stripe,
+.pln-lines tr.pln-stripe td {
+  background: #ebebeb;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+/* Abstand nach je n Zeilen, als eigene Leerzeile */
+.pln-plain .pln-space,
+.pln-lines tr.pln-space td {
+  height: 0.9em;
+  padding: 0;
+  font-size: var(--pln-pt);
+  line-height: 0;
 }
 /* Platz für das Etikett der Note-1-Marke unter der Zeile */
-.pln-plain .pln-mark-row,
-.pln-lines tr.pln-mark-row td {
-  padding-bottom: max(0.9em, calc(8.5pt * 1.2 + 6px));
+.pln-plain .pln-space-mark,
+.pln-lines tr.pln-space-mark td {
+  height: max(0.9em, calc(8.5pt * 1.2 + 6px));
+  padding: 0;
+  font-size: var(--pln-pt);
+  line-height: 0;
 }
+
 .pln-wrap .pln-plain,
 .pln-wrap .pln-lines td.txt {
   white-space: pre-wrap;
