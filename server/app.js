@@ -1458,6 +1458,7 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
       heading: plnHeading(s),
       status: p.status,
       returnRule: s.returnRule,
+      lineChars: s.lineChars, // Zeichen je Zeile der Vorlage: Das Schreibfeld bricht genauso um.
       durationMs: a ? attemptMs(a) : durationMsFor(s, !!flagsOf(p.id, userId).lrs),
       serverNow: now,
       startedAt: a?.started_at ?? null,

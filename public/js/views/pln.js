@@ -427,21 +427,31 @@ export async function plnSheetView(app, { id, nta = false }) {
   if (short) lines = lines.slice(0, linesFor(s, true));
   const body = h('div.pln-text');
   const fitNote = h('span.muted.small.pln-fit');
-  const opts = { size: nta ? 18 : 14, block: 5, ...loadSheetOpts(nta) };
+  const opts = { size: nta ? 18 : 14, block: 5, stripes: 1, ...loadSheetOpts(nta) };
 
   const renderBody = () => {
     const gap = (l) => opts.block && l.no % opts.block === 0 && l.no < lines.length;
     const hasMark = (l) => pos >= l.start && pos <= l.start + l.text.length;
-    const cls = (l) => `${gap(l) ? '.pln-gap' : ''}${hasMark(l) ? '.pln-mark-row' : ''}`;
+    // Jede zweite Zeile grau, damit man beim Abschreiben keine Zeile überspringt. Abstände stehen als
+    // eigene Leerzeile dazwischen, damit das Grau nicht in den Zwischenraum läuft.
+    const cls = (l) => (opts.stripes && l.no % 2 === 0 ? '.pln-stripe' : '');
+    const space = (l) => (hasMark(l) ? '.pln-space-mark' : gap(l) ? '.pln-space' : null);
     const txt = (l) => withMarker(l.text, l.start);
+    const rows = (row, spacer) => lines.flatMap((l) => (space(l) ? [row(l), spacer(space(l))] : [row(l)]));
     body.replaceChildren(
       withNumbers
         ? h(
             'table.pln-lines',
             h('thead', h('tr', h('th', 'Zeile'), h('th', 'Text'), h('th', 'Anschläge'))),
-            h('tbody', lines.map((l) => h(`tr${cls(l)}`, h('td.no', l.no), h('td.txt', txt(l)), h('td.no', l.strokes))))
+            h(
+              'tbody',
+              rows(
+                (l) => h(`tr${cls(l)}`, h('td.no', l.no), h('td.txt', txt(l)), h('td.no', l.strokes)),
+                (c) => h(`tr${c}`, { 'aria-hidden': 'true' }, h('td', { colspan: 3 }))
+              )
+            )
           )
-        : h('div.pln-plain', lines.map((l) => h(`div${cls(l)}`, txt(l))))
+        : h('div.pln-plain', rows((l) => h(`div${cls(l)}`, txt(l)), (c) => h(`div${c}`, { 'aria-hidden': 'true' })))
     );
     // Passt eine Zeile bei der gewählten Größe nicht aufs Blatt, wird die Schrift verkleinert.
     // Die Vorlage mit großer Schrift wird quer gedruckt; passt es auch dann nicht, brechen die Zeilen um.
@@ -486,6 +496,19 @@ export async function plnSheetView(app, { id, nta = false }) {
       h('button.primary', { onclick: () => window.print() }, 'Drucken'),
       select('size', 'Schrift', [12, 13, 14, 15, 16, 18, 20], (v) => `${v} pt`),
       select('block', 'Abstand nach je', [0, 3, 4, 5, 6, 8, 10], (v) => (v ? `${v} Zeilen` : 'kein Abstand')),
+      h(
+        'label.inline',
+        h('input', {
+          type: 'checkbox',
+          checked: !!opts.stripes,
+          onchange: (e) => {
+            opts.stripes = e.target.checked ? 1 : 0;
+            saveSheetOpts(nta, opts);
+            renderBody();
+          },
+        }),
+        'Jede zweite Zeile grau'
+      ),
       h('span.muted.small', nta ? 'Vorlage für den Nachteilsausgleich: große Schrift, Querformat.' : 'Courier New, eineinhalbfacher Zeilenabstand.'),
       fitNote
     ),
@@ -528,7 +551,7 @@ function loadSheetOpts(nta) {
 }
 function saveSheetOpts(nta, opts) {
   try {
-    localStorage.setItem(`qn-pln-sheet-${nta ? 'gross' : 'normal'}`, JSON.stringify({ size: opts.size, block: opts.block }));
+    localStorage.setItem(`qn-pln-sheet-${nta ? 'gross' : 'normal'}`, JSON.stringify({ size: opts.size, block: opts.block, stripes: opts.stripes }));
   } catch {}
 }
 
@@ -693,6 +716,8 @@ function runPln(app, s, head) {
   const warmStage = h('div.pln-stage', warmArea);
   const mainBar = h('div.pln-bar', clock, status);
   const mainStage = h('div.pln-stage', area, overlay);
+  // Beide Felder brechen wie die Papiervorlage nach höchstens lineChars Zeichen um.
+  const unfit = [fitColumns(area, s.lineChars), fitColumns(warmArea, s.lineChars)];
   let warming = Date.now() + offset < (s.warmupUntil ?? 0);
   if (warming) {
     mainBar.hidden = true;
@@ -847,9 +872,44 @@ function runPln(app, s, head) {
     clearTimeout(saveSoon);
     window.removeEventListener('beforeunload', warn);
     window.removeEventListener('pagehide', beacon);
+    unfit.forEach((f) => f());
     unlock();
     if (!finished) save();
   };
+}
+
+// Das Schreibfeld bricht an denselben Stellen um wie die gedruckte Vorlage: Diese hat höchstens
+// `cols` Zeichen je Zeile und bricht zwischen Wörtern um, genau wie ein Textfeld. Also wird die
+// Schrift (Festbreite) so gewählt, dass in jede Zeile genau `cols` Zeichen passen, gleich bei welcher
+// Bildschirmbreite. Wer richtig abschreibt, sieht dieselben Zeilen wie auf dem Blatt. Jede zweite
+// Zeile ist grau wie auf der Vorlage. Gibt die Funktion zum Abmelden des Beobachters zurück.
+export function fitColumns(area, cols) {
+  if (!cols || typeof ResizeObserver === 'undefined') return () => {};
+  area.classList.add('pln-cols');
+  const ctx = document.createElement('canvas').getContext('2d');
+  let maxPx = 0;
+  let lastWidth = -1;
+  const fit = () => {
+    const width = area.offsetWidth;
+    if (!width || width === lastWidth) return;
+    lastWidth = width;
+    const cs = getComputedStyle(area);
+    if (!maxPx) maxPx = parseFloat(cs.fontSize) || 20;
+    ctx.font = `100px ${cs.fontFamily}`;
+    const perPx = ctx.measureText('m'.repeat(100)).width / 10000; // Zeichenbreite je px Schriftgröße
+    const padL = parseFloat(cs.paddingLeft);
+    // Platz rechts: mindestens so viel wie links, und eine Bildlaufleiste ist schon abgezogen (clientWidth).
+    const inner = area.clientWidth - 2 * padL;
+    if (inner <= 0 || !perPx) return;
+    const px = Math.min(maxPx, Math.floor((inner / ((cols + 0.5) * perPx)) * 10) / 10);
+    const content = (cols + 0.5) * perPx * px; // ein halbes Zeichen Luft gegen Rundung
+    area.style.fontSize = `${px}px`;
+    area.style.paddingRight = `${Math.max(0, area.clientWidth - padL - content)}px`;
+    area.style.setProperty('--pln-lh', `${Math.round(px * 1.8 * 100) / 100}px`);
+  };
+  const ro = new ResizeObserver(fit);
+  ro.observe(area);
+  return () => ro.disconnect();
 }
 
 // Kopie der Abschrift auf diesem Gerät, bis sie sicher abgegeben ist. Danach wird sie gelöscht.
