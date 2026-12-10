@@ -1,6 +1,7 @@
 // PLN: Praktischer Leistungsnachweis, 10-Minuten-Abschrift von einer Papiervorlage.
 import { append, del, errorBox, fmtDate, fmtNum, get, h, patch, post, put, toast } from '../ui.js';
 import { state } from '../app.js';
+import { spellOverlay } from '../spell-overlay.js';
 import { DEFAULTS, MODES, PRESETS, linesFor, normalizeSettings, plnHeading, presetSettings, strokes, summary } from '../pln-rules.js';
 
 const FORMAT_LABEL = { lines: 'Mit Zeilenangaben', plain: 'Normaler Fließtext' };
@@ -43,6 +44,7 @@ function rulesLine(s, schemeName = '') {
   parts.push(s.returnRule === 'each' ? 'jeder Return ein Fehler' : 'erster Return ein Fehler');
   const nta = [s.lrsTimePct ? `+${s.lrsTimePct} % Zeit` : '', s.mode === 'count' && s.lrsLinesPct ? `−${s.lrsLinesPct} % Zeilen` : ''].filter(Boolean).join(', ');
   if (nta) parts.push(`Nachteilsausgleich ${nta}`);
+  if (s.spellcheck) parts.push('mit Rechtschreibprüfung');
   return parts.join(' · ');
 }
 
@@ -58,7 +60,7 @@ function settingsFields(initial, schemes, { locked = false, open = false } = {})
   let current;
   const preset = h(
     'select',
-    { name: 'preset', onchange: (e) => e.target.value && render({ ...presetSettings(e.target.value), preset: e.target.value, gradingSchemeId: current.gradingSchemeId }) },
+    { name: 'preset', onchange: (e) => e.target.value && render({ ...presetSettings(e.target.value), preset: e.target.value, gradingSchemeId: current.gradingSchemeId, spellcheck: read().spellcheck }) },
     h('option', { value: '' }, 'Eigene Einstellungen'),
     PRESETS.map((p) => h('option', { value: p.id }, p.label))
   );
@@ -120,6 +122,11 @@ function settingsFields(initial, schemes, { locked = false, open = false } = {})
         check('oneErrorPerWord', 'Mehrere Tippfehler in einem Wort = ein Fehler', s.oneErrorPerWord),
         check('lastWordFree', 'Letzte Sinneinheit ohne Wertung', s.lastWordFree),
         check('repeatFree', 'Wiederholungsfehler nur einmal werten', s.repeatFree)
+      ),
+      h(
+        'div.pln-spellcheck',
+        check('spellcheck', 'Rechtschreibprüfung: falsch geschriebene Wörter beim Schreiben rot unterschlängeln', s.spellcheck),
+        h('p.pln-hint', 'Nur ein Hinweis für die Lernenden, die Wertung ändert sich nicht. Wörter aus der Vorlage gelten immer als richtig. Jederzeit änderbar, auch während des PLN.')
       ),
       groups[s.mode]
     );
@@ -622,6 +629,9 @@ export async function studentPlnView(app, { id }) {
           h('li', 'Lege dein Blatt mit dem Text neben die Tastatur. Am Bildschirm siehst du den Text nicht.'),
           h('li', 'Es ist ein Fließtext im Zehn-Finger-System zu schreiben. Die Returntaste nicht benutzen.'),
           h('li', 'Der Nummernblock darf verwendet werden. Korrigieren mit der Rücktaste ist erlaubt.'),
+          s.spellcheck
+            ? h('li', 'Die Rechtschreibprüfung ist eingeschaltet: Wörter, die das Programm nicht kennt, werden rot unterschlängelt, sobald du das nächste Leer- oder Satzzeichen tippst. Vergleiche sie mit deinem Blatt.')
+            : null,
           s.warmupSec
             ? h('li', `Zuerst kannst du dich ${s.warmupSec} Sekunden lang eintippen. Das wird nicht gespeichert und nicht gewertet. Danach beginnt der PLN automatisch.`)
             : null,
@@ -718,6 +728,10 @@ function runPln(app, s, head) {
   const mainStage = h('div.pln-stage', area, overlay);
   // Beide Felder brechen wie die Papiervorlage nach höchstens lineChars Zeichen um.
   const unfit = [fitColumns(area, s.lineChars), fitColumns(warmArea, s.lineChars)];
+  // Rechtschreibprüfung, wenn die Lehrkraft sie eingeschaltet hat (rote Wellenlinie, ändert die Wertung nicht).
+  const spellCheck = (words) => post(`/api/me/plns/${s.id}/spell`, { words });
+  const spells = [spellOverlay(area, spellCheck, { enabled: !!s.spellcheck }), spellOverlay(warmArea, spellCheck, { enabled: !!s.spellcheck })];
+  unfit.push(...spells.map((x) => () => x.destroy()));
   let warming = Date.now() + offset < (s.warmupUntil ?? 0);
   if (warming) {
     mainBar.hidden = true;
@@ -781,7 +795,9 @@ function runPln(app, s, head) {
     const typed = area.value;
     if (!final && typed === lastSent && leftCount === lastLeft) return;
     try {
-      await post(`/api/me/plns/${s.id}/save`, { typed, final, leftCount });
+      const r = await post(`/api/me/plns/${s.id}/save`, { typed, final, leftCount });
+      // Die Lehrkraft kann die Rechtschreibprüfung auch während des PLN ein- oder ausschalten.
+      if (r && 'spellcheck' in r && !final) spells.forEach((x) => x.setEnabled(r.spellcheck));
       lastSent = typed;
       lastLeft = leftCount;
       status.classList.remove('pln-save-warn');

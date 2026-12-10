@@ -25,6 +25,8 @@ import { createDemo, hasDemo, removeDemo, prefixFor, DEMO_PASSWORD } from './dem
 import { evaluatePlnCached } from './pln-eval.js';
 import { buildPlnText, evalRules, gradePln, note1Chars, note1Position, plnHeading, plnSettings, templateLines, PLN_DURATION_MS, PLN_GRACE_MS, PLN_LATE_MS, PLN_MAX_CHARS } from './pln.js';
 import { durationMsFor, linesFor, normalizeSettings, strokes } from '../public/js/pln-rules.js';
+import { templateWords } from '../public/js/spelling.js';
+import { misspelled } from './rechtschreibung.js';
 import { writePlnPdf } from './pln-pdf.js';
 import { LESSONS, lessonById, starsFor, PASS_ERROR_RATE, PASS_ERROR_RATE_MAX } from '../public/js/course.js';
 import { GAMES, gameById, gamesAccess, validGamesAfter } from '../public/js/game-rules.js';
@@ -1465,6 +1467,7 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
       // Bis hierhin läuft das Eintippen, danach der Countdown bis zum Beginn.
       warmupUntil: a ? a.started_at - COUNTDOWN_MS : null,
       warmupSec: s.warmupSec,
+      spellcheck: s.spellcheck, // Rechtschreibprüfung im Schreibfeld (rote Unterschlängelung)
       leftCount: a?.left_count ?? 0,
       ended: plnEnded(a, now),
       submitted: !!a?.submitted_at,
@@ -1539,7 +1542,27 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
     );
     // Auswertung schon jetzt im Hintergrund anstoßen, damit die Übersicht der Lehrkraft sie fertig vorfindet.
     if (final) assess(p, plnSettings(p), schemeOf(p.grading_scheme_id), { ...a, typed }, flagsOf(p.id, req.user.id)).catch(() => {});
-    res.json({ ok: true, final });
+    res.json({ ok: true, final, spellcheck: plnSettings(p).spellcheck });
+  });
+
+  // Rechtschreibprüfung während des PLN, nur wenn die Lehrkraft sie eingeschaltet hat. Geprüft wird auf dem
+  // eigenen Server mit dem deutschen Hunspell-Wörterbuch. Wörter aus der Vorlage gelten immer als richtig.
+  // Die Wertung ändert sich dadurch nicht.
+  const templateWordCache = new Map();
+  app.post('/api/me/plns/:id/spell', auth('student'), async (req, res) => {
+    const p = studentPln(req);
+    const a = db.prepare('SELECT * FROM pln_attempts WHERE pln_id = ? AND user_id = ?').get(p.id, req.user.id);
+    if (!a) throw bad('Der PLN wurde nicht gestartet.');
+    if (!plnSettings(p).spellcheck || a.submitted_at || plnEnded(a)) return res.json({ enabled: false, wrong: [] });
+    const list = Array.isArray(req.body.words) ? req.body.words.slice(0, 300) : [];
+    let tw = templateWordCache.get(p.id);
+    if (!tw || tw.text !== p.text) {
+      tw = { text: p.text, set: templateWords(p.text) };
+      templateWordCache.set(p.id, tw);
+      if (templateWordCache.size > 50) templateWordCache.delete(templateWordCache.keys().next().value);
+    }
+    const wrong = await misspelled(list, tw.set);
+    res.json(wrong ? { enabled: true, wrong } : { enabled: false, unavailable: true, wrong: [] });
   });
 
   // ---------- Fehlerbehandlung ----------

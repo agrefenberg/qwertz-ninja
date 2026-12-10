@@ -36,6 +36,7 @@ export const DEFAULTS = {
   repeatFree: false, // gleich falsch geschriebenes Wort nur einmal werten (Wiederholungsfehler)
   lineChars: 56, // Zeichen je Zeile auf der Vorlage (passt in Courier New 14 pt auf A4)
   weight: 0.5, // Gewichtung (nur zur Information)
+  spellcheck: false, // Rechtschreibprüfung im Schreibfeld: unbekannte Wörter rot unterschlängeln (ändert die Wertung nicht)
   // percent
   requiredChars: 1000,
   percentBands: [0.1, 0.2, 0.3, 0.4, 0.5], // höchste Fehlerprozente für Note 1 bis 5, darüber Note 6
@@ -100,6 +101,7 @@ export function normalizeSettings(input = {}) {
   s.lastWordFree = bool(input.lastWordFree, DEFAULTS.lastWordFree);
   s.repeatFree = bool(input.repeatFree, DEFAULTS.repeatFree);
   s.lineChars = num(input.lineChars, 30, 90, DEFAULTS.lineChars);
+  s.spellcheck = bool(input.spellcheck, DEFAULTS.spellcheck);
   s.weight = num(input.weight, 0, 10, DEFAULTS.weight, 2);
   s.requiredChars = num(input.requiredChars, 50, 6000, DEFAULTS.requiredChars);
   s.percentBands = list(input.percentBands, 5, 0, 100, DEFAULTS.percentBands, 3);
