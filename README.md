@@ -29,6 +29,7 @@ Tastschreibtrainer für Fortgeschrittene auf deutscher QWERTZ-Tastatur. Web-App 
 - Die Druckvorlage (Courier New, Standard 14 Punkt, eineinhalbfacher Zeilenabstand, nach je 5 Zeilen ein Abstand; Größe und Abstand beim Drucken wählbar) enthält immer den Hinweis „Es ist ein Fließtext im Zehn-Finger-System zu schreiben“ und eine Markierung, bis wohin für die Note 1 getippt werden muss. Passt eine Zeile nicht aufs Blatt, wird die Schrift automatisch verkleinert. Die Vorlage für den Nachteilsausgleich wird in großer Schrift quer gedruckt.
 - Nach der Freigabe startet jede Schülerin und jeder Schüler selbst und schreibt die eingestellte Zeit lang, ohne den Text am Bildschirm zu sehen. Der Stand wird wenige Sekunden nach jeder Eingabe gespeichert, liegt zusätzlich im Browser und wird nach Ablauf unverändert festgehalten. Ist beim Zeitende das Netz weg, wird der eingefrorene Text bis zu 30 Minuten später nachgereicht und bei der Lehrkraft als „nachgereicht“ markiert.
 - Wertung: zwei Tippfehler in einem Wort zählen als ein Fehler (alle werden markiert), in der letzten Sinneinheit wird kein Fehler gewertet, Returntaste je nach Einstellung. Zu jedem Notenvorschlag steht der Rechenweg in der Tabelle und im PDF.
+- Rechtschreibprüfung (je PLN einschaltbar, Standard aus, jederzeit änderbar): Falsch geschriebene Wörter werden im Schreibfeld rot unterschlängelt, sobald danach ein Leer- oder Satzzeichen folgt. Wörter aus der Vorlage gelten immer als richtig. Die Wertung ändert sich dadurch nicht. Geprüft wird auf dem eigenen Server (Hunspell mit dem deutschen Wörterbuch igerman98), die Rechtschreibprüfung des Browsers bleibt aus.
 - Die Lehrkraft lädt alle Abschriften als ein PDF herunter: je Person eine Seite mit Pseudonym, Datum und Uhrzeit, unverändertem Text mit markierten Fehlern und Fehlerliste.
 
 ### Datenschutz
@@ -40,7 +41,7 @@ Tastschreibtrainer für Fortgeschrittene auf deutscher QWERTZ-Tastatur. Web-App 
 - Über VIDIS angemeldete Lehrkräfte wählen selbst einen Anzeigenamen; der Klarname aus VIDIS wird nicht gespeichert.
 - Alle Ergebnisse, Aufgaben, Abzeichen, Punkte, Spielstände, Kursfortschritte und Fehleranalysen werden am Tag nach dem Schuljahresende (Standard: 31. Juli) automatisch gelöscht. Konten und Klassen bleiben bestehen.
 - Die Daten liegen in einer einzigen SQLite-Datei auf dem eigenen Server.
-- Alle mitgelieferten Übungstexte wurden eigens für QWERTZ Ninja geschrieben. Die Schrift Plus Jakarta Sans (SIL Open Font License, `public/fonts`) wird vom eigenen Server ausgeliefert.
+- Alle mitgelieferten Übungstexte wurden eigens für QWERTZ Ninja geschrieben. Die Schrift Plus Jakarta Sans (SIL Open Font License, `public/fonts`) wird vom eigenen Server ausgeliefert. Die Rechtschreibprüfung nutzt hunspell-asm (MIT) und das Wörterbuch igerman98 von Björn Jacke (Paket `dictionary-de`, GPL 2 oder 3), beide werden mit `npm ci` installiert.
 
 ## Betrieb
 

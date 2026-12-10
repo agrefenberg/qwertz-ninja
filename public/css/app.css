@@ -1777,6 +1777,34 @@ textarea.pln-area.pln-cols {
 textarea.pln-area:focus {
   box-shadow: inset 0 0 0 3px var(--ink);
 }
+.pln-spellcheck {
+  margin: 0.5rem 0 1rem;
+}
+.pln-spellcheck .pln-hint {
+  margin: 0.2rem 0 0 1.9rem;
+}
+/* Rechtschreibprüfung im PLN: durchsichtige Ebene über dem Schreibfeld mit gleichem Text und Umbruch
+   (spell-overlay.js). Nur die Wellenlinien unter unbekannten Wörtern sind zu sehen. */
+.spell-layer {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  color: transparent;
+  /* Nicht über den Rahmen des Feldes (Fokusrahmen 3px, runde Ecken) hinaus zeichnen. */
+  clip-path: inset(3px round var(--radius));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.spell-bad {
+  -webkit-text-decoration: underline wavy #d0021b;
+  text-decoration: underline wavy #d0021b;
+  text-decoration-thickness: 1.5px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.18em;
+}
 .pln-countdown {
   position: absolute;
   inset: 0;
