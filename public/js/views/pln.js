@@ -363,6 +363,7 @@ export async function plnView(app, { id }) {
                   'td',
                   stateCell(r),
                   r.left_count ? h('div', h('span.tag.tag-test', { title: 'Prüfungsfenster verlassen' }, `${r.left_count}× verlassen`)) : null,
+                  r.spell_at ? h('div', h('span.tag', { title: 'Die Rechtschreibprüfung lief bei dieser Person (rote Unterschlängelung)' }, 'mit Rechtschreibprüfung')) : null,
                   r.late_at ? h('div', h('span.tag', { title: 'Die Verbindung war beim Zeitende weg. Der beim Zeitende eingefrorene Text wurde später nachgereicht.' }, 'nachgereicht')) : null
                 ),
                 h('td', r.gross ?? '–'),

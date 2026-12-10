@@ -91,6 +91,9 @@ test('Rechtschreibung im PLN: Schalter in den Einstellungen, Standard aus, jeder
   const unknownInText = (await misspelled(words(detail.pln.text).map((w) => w.word))) || [];
   const r = await s1.post(`/api/me/plns/${plnId}/spell`, { words: ['Hnud', 'Hund', ...unknownInText] });
   assert.deepEqual(r.data, { enabled: true, wrong: ['Hnud'] });
+  // Die Lehrkraft sieht, dass die Prüfung bei dieser Person lief.
+  const row = (await teacher.get(`/api/plns/${plnId}`)).data.rows.find((x) => x.username === c1.username);
+  assert.ok(row.spell_at, 'Rechtschreibprüfung für die Lehrkraft vermerkt');
 
   // Ausschalten wirkt sofort.
   await teacher.put(`/api/plns/${plnId}/settings`, { ...detail.pln.settings, spellcheck: false });

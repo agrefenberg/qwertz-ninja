@@ -1343,7 +1343,7 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
     const now = Date.now();
     const rows = db
       .prepare(
-        `SELECT u.id AS user_id, u.display_name, u.username, a.started_at, a.saved_at, a.submitted_at, a.left_count, a.duration_ms, a.late_at, a.typed,
+        `SELECT u.id AS user_id, u.display_name, u.username, a.started_at, a.saved_at, a.submitted_at, a.left_count, a.duration_ms, a.late_at, a.spell_at, a.typed,
            COALESCE(f.lrs, 0) AS lrs, COALESCE(f.no_touch, 0) AS no_touch
          FROM users u LEFT JOIN pln_attempts a ON a.user_id = u.id AND a.pln_id = ?
          LEFT JOIN pln_flags f ON f.user_id = u.id AND f.pln_id = ?
@@ -1424,7 +1424,7 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
     const now = Date.now();
     const ended = db
       .prepare(
-        `SELECT u.display_name, u.username, a.started_at, a.submitted_at, a.left_count, a.duration_ms, a.late_at, a.typed,
+        `SELECT u.display_name, u.username, a.started_at, a.submitted_at, a.left_count, a.duration_ms, a.late_at, a.spell_at, a.typed,
            COALESCE(f.lrs, 0) AS lrs, COALESCE(f.no_touch, 0) AS no_touch
          FROM pln_attempts a JOIN users u ON u.id = a.user_id
          LEFT JOIN pln_flags f ON f.pln_id = a.pln_id AND f.user_id = a.user_id
@@ -1562,6 +1562,8 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
       if (templateWordCache.size > 50) templateWordCache.delete(templateWordCache.keys().next().value);
     }
     const wrong = await misspelled(list, tw.set);
+    // Festhalten, dass die Prüfung bei dieser Person lief: Die Lehrkraft sieht es in der Tabelle und im PDF.
+    if (wrong && list.length && !a.spell_at) db.prepare('UPDATE pln_attempts SET spell_at = ? WHERE pln_id = ? AND user_id = ?').run(Date.now(), p.id, req.user.id);
     res.json(wrong ? { enabled: true, wrong } : { enabled: false, unavailable: true, wrong: [] });
   });
 

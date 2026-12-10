@@ -58,6 +58,7 @@ function studentPage(doc, { school, className, pln, settings: st, scheme, e }) {
   if (attempt.lrs) doc.text(`Nachteilsausgleich: ${[st.lrsTimePct ? `${st.lrsTimePct} % mehr Zeit` : '', st.mode === 'count' && st.lrsLinesPct ? `${st.lrsLinesPct} % weniger Zeilen` : ''].filter(Boolean).join(', ') || 'ja'}`);
   if (attempt.left_count) doc.fillColor(RED).text(`Prüfungsfenster während des PLN ${attempt.left_count}× verlassen.`).fillColor('#000');
   if (attempt.late_at) doc.text('Endabgabe nachgereicht: Die Verbindung war beim Zeitende unterbrochen.');
+  if (attempt.spell_at) doc.text(`Rechtschreibprüfung eingeschaltet (ab ${time(attempt.spell_at)} Uhr): Unbekannte Wörter wurden beim Schreiben rot unterschlängelt.`);
   doc.moveDown(0.5);
 
   // Ergebniszeile
