@@ -363,6 +363,7 @@ export async function plnView(app, { id }) {
                   'td',
                   stateCell(r),
                   r.left_count ? h('div', h('span.tag.tag-test', { title: 'Prüfungsfenster verlassen' }, `${r.left_count}× verlassen`)) : null,
+                  r.spell_at ? h('div', h('span.tag', { title: 'Die Rechtschreibprüfung lief bei dieser Person (rote Unterschlängelung)' }, 'mit Rechtschreibprüfung')) : null,
                   r.late_at ? h('div', h('span.tag', { title: 'Die Verbindung war beim Zeitende weg. Der beim Zeitende eingefrorene Text wurde später nachgereicht.' }, 'nachgereicht')) : null
                 ),
                 h('td', r.gross ?? '–'),
@@ -729,8 +730,9 @@ function runPln(app, s, head) {
   // Beide Felder brechen wie die Papiervorlage nach höchstens lineChars Zeichen um.
   const unfit = [fitColumns(area, s.lineChars), fitColumns(warmArea, s.lineChars)];
   // Rechtschreibprüfung, wenn die Lehrkraft sie eingeschaltet hat (rote Wellenlinie, ändert die Wertung nicht).
+  // Nur im eigentlichen PLN, nicht beim Eintippen (Wunsch Flux).
   const spellCheck = (words) => post(`/api/me/plns/${s.id}/spell`, { words });
-  const spells = [spellOverlay(area, spellCheck, { enabled: !!s.spellcheck }), spellOverlay(warmArea, spellCheck, { enabled: !!s.spellcheck })];
+  const spells = [spellOverlay(area, spellCheck, { enabled: !!s.spellcheck })];
   unfit.push(...spells.map((x) => () => x.destroy()));
   let warming = Date.now() + offset < (s.warmupUntil ?? 0);
   if (warming) {

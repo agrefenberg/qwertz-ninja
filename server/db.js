@@ -155,6 +155,7 @@ CREATE TABLE IF NOT EXISTS pln_attempts (
   left_count INTEGER NOT NULL DEFAULT 0,
   duration_ms INTEGER,
   late_at INTEGER,
+  spell_at INTEGER,
   PRIMARY KEY (pln_id, user_id)
 );
 
@@ -250,6 +251,8 @@ function migrate(db) {
   }
   if (!has('schools', 'imprint')) db.exec("ALTER TABLE schools ADD COLUMN imprint TEXT NOT NULL DEFAULT ''");
   if (!has('pln_attempts', 'late_at')) db.exec('ALTER TABLE pln_attempts ADD COLUMN late_at INTEGER');
+  // Zeitpunkt, ab dem die Rechtschreibprüfung bei dieser Person tatsächlich lief (für Lehrkraft und PDF).
+  if (!has('pln_attempts', 'spell_at')) db.exec('ALTER TABLE pln_attempts ADD COLUMN spell_at INTEGER');
   if (!has('test_attempts', 'typed')) db.exec("ALTER TABLE test_attempts ADD COLUMN typed TEXT NOT NULL DEFAULT ''");
   if (!has('test_attempts', 'saved_at')) db.exec('ALTER TABLE test_attempts ADD COLUMN saved_at INTEGER');
   if (!has('plns', 'settings')) db.exec('ALTER TABLE plns ADD COLUMN settings TEXT');
