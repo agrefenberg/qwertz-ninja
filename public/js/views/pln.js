@@ -729,8 +729,9 @@ function runPln(app, s, head) {
   // Beide Felder brechen wie die Papiervorlage nach höchstens lineChars Zeichen um.
   const unfit = [fitColumns(area, s.lineChars), fitColumns(warmArea, s.lineChars)];
   // Rechtschreibprüfung, wenn die Lehrkraft sie eingeschaltet hat (rote Wellenlinie, ändert die Wertung nicht).
+  // Nur im eigentlichen PLN, nicht beim Eintippen (Wunsch Flux).
   const spellCheck = (words) => post(`/api/me/plns/${s.id}/spell`, { words });
-  const spells = [spellOverlay(area, spellCheck, { enabled: !!s.spellcheck }), spellOverlay(warmArea, spellCheck, { enabled: !!s.spellcheck })];
+  const spells = [spellOverlay(area, spellCheck, { enabled: !!s.spellcheck })];
   unfit.push(...spells.map((x) => () => x.destroy()));
   let warming = Date.now() + offset < (s.warmupUntil ?? 0);
   if (warming) {
