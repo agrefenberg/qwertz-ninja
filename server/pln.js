@@ -114,6 +114,7 @@ export function evalRules(s, text, lrs = false) {
     repeatFree: s.repeatFree,
     capitalDouble: s.capitalDouble,
     monosyllableExempt: s.monosyllableExempt,
+    skipLines: s.mode === 'count' || s.format === 'lines' ? templateLines(text, s.lineChars) : null,
     lines: s.mode === 'count' ? { list: templateLines(text, s.lineChars), target: linesFor(s, lrs) } : null,
   };
 }
@@ -123,7 +124,7 @@ export function evalRules(s, text, lrs = false) {
 // rules: Wertungsregeln (siehe public/js/pln-rules.js). Nur eine Zeichenkette = Regel für die Returntaste.
 export function evaluatePln(source, raw, rules = {}) {
   if (typeof rules === 'string') rules = { returnRule: rules };
-  rules = { returnRule: 'first', oneErrorPerWord: true, lastWordFree: true, repeatFree: false, capitalDouble: false, lines: null, monosyllableExempt: true, ...rules };
+  rules = { returnRule: 'first', oneErrorPerWord: true, lastWordFree: true, repeatFree: false, capitalDouble: false, lines: null, skipLines: null, monosyllableExempt: true, ...rules };
   const t = Array.from(normalizeText(source));
   const rawChars = Array.from(String(raw ?? '').replace(/\r\n?/g, '\n')).slice(0, PLN_MAX_CHARS);
 
@@ -230,20 +231,36 @@ export function evaluatePln(source, raw, rules = {}) {
     if (!slotOps.has(op.slot)) slotOps.set(op.slot, []);
     slotOps.get(op.slot).push(op);
   }
+  // Ganze Zeile der gedruckten Vorlage übersprungen: nur ein Fehler für die Zeile (die fehlenden Anschläge
+  // zählen weiter). Teilweise fehlende Zeilen bleiben bei der Wertung je Wort.
+  const skipFirst = new Map(); // Wortnummer des ersten Worts → übersprungene Zeile
+  const skipRest = new Set(); // übrige Wörter dieser Zeilen
+  if (rules.skipLines && rules.oneErrorPerWord) {
+    for (const line of rules.skipLines) {
+      const ws = [];
+      for (let k = 0; k < words.length; k++) if (wordStart[k] >= line.start && wordStart[k] < line.end) ws.push(k);
+      if (ws.length < 2) continue; // eine Zeile aus einem Wort ist ein gewöhnliches fehlendes Wort
+      const gone = ws.every((k) => slotOps.has(k) && !(typedBySlot.get(k) || '').trim() && slotOps.get(k).every((op) => op.type === 'del' || t[op.j] === ' '));
+      if (!gone) continue;
+      skipFirst.set(ws[0], line);
+      for (const k of ws.slice(1)) skipRest.add(k);
+    }
+  }
   const seen = new Set();
   const slots = new Map();
   let wordErrors = 0;
   for (const slot of [...slotOps.keys()].sort((a, b) => a - b)) {
     const key = `${words[slot] ?? ''}|${(typedBySlot.get(slot) || '').trim()}`;
     let reason = '';
-    if (slot === lastSlot && rules.lastWordFree) reason = 'letzte Sinneinheit';
+    if (skipRest.has(slot) && !(slot === lastSlot && rules.lastWordFree) && (wordStart[slot] ?? Infinity) < cutoff) reason = 'Zeile übersprungen (zählt als ein Fehler)';
+    else if (slot === lastSlot && rules.lastWordFree) reason = 'letzte Sinneinheit';
     else if ((wordStart[slot] ?? Infinity) >= cutoff) reason = 'angefangene oder fehlende Zeile';
     else if (rules.repeatFree && seen.has(key)) reason = 'Wiederholungsfehler';
     seen.add(key);
     const counted = !reason;
     const n = counted ? (rules.oneErrorPerWord ? 1 : slotOps.get(slot).length) : 0;
     wordErrors += n;
-    slots.set(slot, { slot, counted, reason, n });
+    slots.set(slot, { slot, counted, reason, n, skipLine: counted ? skipFirst.get(slot) : null, skipped: skipRest.has(slot) && !counted && reason.startsWith('Zeile') });
     slotOps.get(slot).forEach((op, k) => (op.counted = counted && (k === 0 || !rules.oneErrorPerWord)));
   }
 
@@ -277,13 +294,17 @@ export function evaluatePln(source, raw, rules = {}) {
   });
 
   // Fehlerliste je Wort: Vorlage und Geschriebenes.
-  const errorList = [...slots.values()].map((s) => ({
-    expected: words[s.slot] ?? '',
-    typed: (typedBySlot.get(s.slot) || '').trim(),
-    counted: s.counted,
-    count: s.n,
-    reason: s.reason,
-  }));
+  // Eine übersprungene Zeile steht als ein Eintrag in der Liste.
+  const errorList = [...slots.values()]
+    .filter((s) => !s.skipped)
+    .map((s) => ({
+      expected: s.skipLine ? s.skipLine.text : (words[s.slot] ?? ''),
+      typed: (typedBySlot.get(s.slot) || '').trim(),
+      counted: s.counted,
+      count: s.n,
+      reason: s.reason,
+      ...(s.skipLine ? { skippedLine: s.skipLine.no } : {}),
+    }));
 
   return {
     gross: y.length,
@@ -326,57 +347,88 @@ function nearestReturn(i, yRaw, returnsAt) {
 }
 
 // Editierdistanz zwischen y und einem Anfangsstück von t, mit Rückverfolgung der Schritte.
+// Bei gleich vielen Fehlzeichen gewinnt die Zuordnung mit weniger Lücken, deren Lücken möglichst an
+// Wortgrenzen liegen (affine Lückenkosten nach Gotoh). So wird aus „was nicht“ für „was sich nicht“
+// „sich fehlt“ und nicht „wa“ + „s“, und eine übersprungene Zeile zerschneidet kein richtig getipptes Wort.
+const EDIT = 65536; // ein Fehlzeichen; die Lückenkosten dahinter entscheiden nur bei Gleichstand
+const OPEN = 2; // je Lücke
+const MID = 1; // je Lückenrand mitten in einem Wort
 function align(t, y) {
   const n = y.length;
   if (!n) return [];
   const m = Math.min(t.length, n + 600);
   const W = m + 1;
-  const bt = new Uint8Array((n + 1) * W); // 0 match, 1 sub, 2 ins (Zeichen zu viel), 3 del (Zeichen fehlt)
-  let prev = new Uint32Array(W);
-  let cur = new Uint32Array(W);
-  for (let j = 0; j <= m; j++) {
-    prev[j] = j;
-    bt[j] = 3;
+  const mid = (j) => (j > 0 && j < t.length && t[j - 1] !== ' ' && t[j] !== ' ' ? MID : 0);
+  // Je Zelle: Bits 0-1 Vorgänger von M (Diagonale), Bits 2-3 von I (Zeichen zu viel), Bits 4-5 von D (Zeichen fehlt).
+  const bt = new Uint8Array((n + 1) * W);
+  let pM = new Float64Array(W), pI = new Float64Array(W), pD = new Float64Array(W);
+  let cM = new Float64Array(W), cI = new Float64Array(W), cD = new Float64Array(W);
+  pM.fill(Infinity); pI.fill(Infinity); pD.fill(Infinity);
+  pM[0] = 0;
+  for (let j = 1; j <= m; j++) {
+    const open = pM[j - 1] + OPEN + mid(j - 1);
+    const ext = pD[j - 1];
+    pD[j] = Math.min(open, ext) + EDIT;
+    bt[j] = (ext < open ? 2 : 0) << 4;
   }
   for (let i = 1; i <= n; i++) {
-    cur[0] = i;
-    bt[i * W] = 2;
     const yc = y[i - 1];
-    for (let j = 1; j <= m; j++) {
-      const same = yc === t[j - 1];
-      let best = prev[j - 1] + (same ? 0 : 1);
-      let op = same ? 0 : 1;
-      const ins = prev[j] + 1;
-      if (ins < best) {
-        best = ins;
-        op = 2;
-      }
-      const del = cur[j - 1] + 1;
-      if (del < best) {
-        best = del;
-        op = 3;
-      }
-      cur[j] = best;
-      bt[i * W + j] = op;
+    const row = i * W;
+    cM[0] = Infinity;
+    cD[0] = Infinity;
+    {
+      const open = pM[0] + OPEN;
+      const ext = pI[0];
+      cI[0] = Math.min(open, ext) + EDIT;
+      bt[row] = (ext < open ? 1 : 0) << 2;
     }
-    [prev, cur] = [cur, prev];
+    for (let j = 1; j <= m; j++) {
+      // Diagonale: Treffer oder falsches Zeichen
+      const mj = mid(j - 1);
+      let bM = pM[j - 1], sM = 0;
+      if (pI[j - 1] < bM) { bM = pI[j - 1]; sM = 1; }
+      if (pD[j - 1] + mj < bM) { bM = pD[j - 1] + mj; sM = 2; }
+      cM[j] = bM + (yc === t[j - 1] ? 0 : EDIT);
+      // Zeichen zu viel
+      let bI = pM[j] + OPEN, sI = 0;
+      if (pI[j] < bI) { bI = pI[j]; sI = 1; }
+      if (pD[j] + OPEN + mid(j) < bI) { bI = pD[j] + OPEN + mid(j); sI = 2; }
+      cI[j] = bI + EDIT;
+      // Zeichen fehlt
+      let bD = cM[j - 1] + OPEN + mj, sD = 0;
+      if (cD[j - 1] < bD) { bD = cD[j - 1]; sD = 2; }
+      if (cI[j - 1] + OPEN + mj < bD) { bD = cI[j - 1] + OPEN + mj; sD = 1; }
+      cD[j] = bD + EDIT;
+      bt[row + j] = sM | (sI << 2) | (sD << 4);
+    }
+    [pM, cM] = [cM, pM];
+    [pI, cI] = [cI, pI];
+    [pD, cD] = [cD, pD];
   }
   let endJ = 0;
-  for (let j = 1; j <= m; j++) if (prev[j] < prev[endJ]) endJ = j;
+  let state = 0;
+  let best = Infinity;
+  for (let j = 0; j <= m; j++) {
+    const v = [pM[j], pI[j], pD[j]];
+    for (let s = 0; s < 3; s++) if (v[s] < best) { best = v[s]; endJ = j; state = s; }
+  }
   const ops = [];
   let i = n;
   let j = endJ;
   while (i > 0 || j > 0) {
-    const op = bt[i * W + j];
-    if (i > 0 && j > 0 && op <= 1) {
-      ops.push({ type: op === 0 ? 'match' : 'sub', i: i - 1, j: j - 1 });
+    const b = bt[i * W + j];
+    if (state === 0) {
+      ops.push({ type: y[i - 1] === t[j - 1] ? 'match' : 'sub', i: i - 1, j: j - 1 });
+      state = b & 3;
       i--;
       j--;
-    } else if (i > 0 && (op === 2 || j === 0)) {
+    } else if (state === 1) {
       ops.push({ type: 'ins', i: i - 1, j });
+      state = (b >> 2) & 3;
       i--;
     } else {
       ops.push({ type: 'del', i, j: j - 1 });
+      state = (b >> 4) & 3;
       j--;
     }
   }

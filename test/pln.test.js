@@ -67,6 +67,38 @@ test('PLN-Vorlage: Zeilen mit Anschlägen und Note-1-Markierung', () => {
   assert.equal(SRC.slice(0, note1Position(SRC, 10)), 'Der Hund läuft');
 });
 
+test('PLN: ganze übersprungene Zeile zählt als ein Fehler, Anschläge fehlen weiter', () => {
+  const T = 'Der Hund läuft schnell über die große Wiese und frisst dort sehr gern das frische grüne Gras bis zum Abend. Dann geht er heim und legt sich in sein warmes Körbchen neben dem Ofen. Am nächsten Morgen weckt ihn die Sonne, und er läuft wieder hinaus auf die weite Wiese hinter dem Haus.';
+  const lines = templateLines(T, 28);
+  const skip = (...ns) => lines.filter((l) => !ns.includes(l.no)).map((l) => l.text).join(' ');
+  const ev = (typed, skipLines = lines) => evaluatePln(T, typed, { skipLines });
+  assert.ok(lines.length >= 5);
+  // Eine Zeile fehlt: ein Fehler (ohne Regel je Wort), ein Listeneintrag mit der ganzen Zeile.
+  const one = ev(skip(2));
+  const words = lines[1].text.split(' ').length;
+  assert.ok(words > 1);
+  assert.equal(one.wordErrors, 1);
+  assert.equal(one.errorList.length, 1);
+  assert.equal(one.errorList[0].expected, lines[1].text);
+  assert.equal(evaluatePln(T, skip(2)).wordErrors, words);
+  assert.equal(one.strokes, strokes(skip(2), false));
+  // Zwei Zeilen hintereinander: je Zeile ein Fehler.
+  assert.equal(ev(skip(2, 3)).wordErrors, 2);
+  // Teilweise fehlende Zeile bleibt je Wort.
+  const partial = lines[1].text.split(' ');
+  const typedPartial = T.replace(`${partial[0]} ${partial[1]} `, '');
+  assert.equal(ev(typedPartial).wordErrors, 2);
+  // Zeile mit Tippfehler in anderer Zeile: beide Fehler zählen.
+  assert.equal(ev(skip(2).replace('Hund', 'Hnud')).wordErrors, 2);
+});
+
+test('PLN: fehlendes Wort im Satz ist ein Fehler, kein Buchstabensalat', () => {
+  const T = 'Alles, was sich nicht wiederverwerten lässt, landet im Restmüll und mehr Text folgt hier.';
+  const e = evaluatePln(T, T.replace('was sich nicht', 'was nicht'));
+  assert.equal(e.wordErrors, 1);
+  assert.deepEqual(e.errorList.map((x) => x.expected), ['sich']);
+});
+
 test('PLN-Richtlinien 7.–9. Klasse: Fehlerprozente, Abstufung und Bonus', () => {
   const s = presetSettings('8-2');
   assert.equal(s.requiredChars, 1200);
