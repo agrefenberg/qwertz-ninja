@@ -99,6 +99,16 @@ test('PLN: fehlendes Wort im Satz ist ein Fehler, kein Buchstabensalat', () => {
   assert.deepEqual(e.errorList.map((x) => x.expected), ['sich']);
 });
 
+test('PLN: übersprungener Satz zwischen zwei Sätzen mit gleichem Ende wird richtig zugeordnet', () => {
+  const T = 'Wir packen alles in die gelbe Tonne. Papier, Pappe und Zeitungen wandern in die blaue Tonne. Obst und Gemüse gehören in die Biotonne, aus ihrem Inhalt entsteht Kompost und Biogas.';
+  const e = evaluatePln(T, T.replace('Papier, Pappe und Zeitungen wandern in die blaue Tonne. ', ''));
+  assert.equal(e.wordErrors, 9);
+  assert.ok(!e.errorList.some((x) => x.expected === 'gelbe'));
+  // Fehlendes Komma samt Leerzeichen: ein Fehler am Wort.
+  const w = evaluatePln('Glas nach Weiß-, Braun- und Grünglas sortieren und mehr Text danach.', 'Glas nach Weiß-Braun- und Grünglas sortieren und mehr Text danach.');
+  assert.equal(w.wordErrors, 1);
+});
+
 test('PLN-Richtlinien 7.–9. Klasse: Fehlerprozente, Abstufung und Bonus', () => {
   const s = presetSettings('8-2');
   assert.equal(s.requiredChars, 1200);
