@@ -10,6 +10,8 @@ services:
       QN_SETUP_TOKEN: ${QN_SETUP_TOKEN:-}
     volumes:
       - ./data:/data
+      # Programmversionen aus Updates über den Admin-Bereich
+      - ./updates:/updates
     # Logs begrenzen, damit die SD-Karte nicht volläuft
     logging:
       driver: json-file

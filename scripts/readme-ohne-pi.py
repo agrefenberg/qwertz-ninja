@@ -14,9 +14,9 @@ QN_DOMAIN=ninja.example.de docker compose -f docker-compose.https.yml up -d --bu
 Voraussetzung: eine Adresse, die auf euren Internetanschluss zeigt, und am Router die Ports 80 und 443 zu diesem Gerät. Den Admin zuerst im lokalen Netz anlegen, bevor die Ports freigegeben werden. Für einen Raspberry Pi gibt es eine eigene Version mit Einrichtungsskript.
 
 ''' + s[b:]
-a = s.index('### Aktualisieren')
+a = s.index('### Aktualisieren per Terminal')
 b = s.index('### Demodaten')
-s = s[:a] + '''### Aktualisieren
+s = s[:a] + '''### Aktualisieren per Terminal
 
 Neue Zip-Datei in denselben Ordner entpacken (der Ordner `data` bleibt dabei erhalten) und neu bauen:
 

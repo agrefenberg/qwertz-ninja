@@ -30,6 +30,7 @@ import { misspelled } from './rechtschreibung.js';
 import { writePlnPdf } from './pln-pdf.js';
 import { LESSONS, lessonById, starsFor, PASS_ERROR_RATE, PASS_ERROR_RATE_MAX } from '../public/js/course.js';
 import { GAMES, gameById, gamesAccess, validGamesAfter } from '../public/js/game-rules.js';
+import { updateRoutes } from './update.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const COUNTDOWN_MS = 3000;
@@ -73,7 +74,7 @@ function int(v, { min = 0, max = 1e9, name = 'Wert' } = {}) {
   return n;
 }
 
-export function createApp(db, { secureCookies = false, vidis = null, trustProxy = 'loopback', setupToken = '', allowDemo = !secureCookies } = {}) {
+export function createApp(db, { secureCookies = false, vidis = null, trustProxy = 'loopback', setupToken = '', allowDemo = !secureCookies, updater, backupDir } = {}) {
   const app = express();
   app.disable('x-powered-by');
   // Hinter Caddy (eigener Container) ist der Proxy ein Hop entfernt: Dann liefert req.ip die echte Adresse.
@@ -100,7 +101,9 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
   // senden. Zusammen mit SameSite=Strict schützt das vor CSRF.
   app.use('/api', (req, res, next) => {
     req.body ??= {};
-    if (!['GET', 'HEAD', 'DELETE'].includes(req.method) && !req.is('application/json')) {
+    // Einzige Ausnahme: das Update-Paket (ZIP). Auch diesen Typ kann ein fremdes Formular nicht senden.
+    const zipUpload = req.method === 'POST' && req.path === '/admin/update/zip' && req.is('application/zip');
+    if (!['GET', 'HEAD', 'DELETE'].includes(req.method) && !req.is('application/json') && !zipUpload) {
       return next(new HttpError(415, 'Nur JSON wird akzeptiert.'));
     }
     req.user = sessionUser(db, parseCookies(req.headers.cookie)[COOKIE]);
@@ -1239,6 +1242,10 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
 
   operatorRoutes(app, db, { auth, bad, notFound, str, int, tx, schoolById, secureCookies, vidis });
 
+  // ---------- Update aus der Oberfläche (Admin bzw. Betreiber) ----------
+
+  updateRoutes(app, db, { auth, bad, forbidden, ...(updater ? { updater } : {}), ...(backupDir ? { backupDir } : {}) });
+
   // ---------- PLN: 10-Minuten-Abschrift ----------
 
   const attemptMs = (a) => a.duration_ms || PLN_DURATION_MS;
@@ -1573,6 +1580,7 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
   app.use((err, req, res, next) => {
     const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
     if (status >= 500) console.error(err);
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Die Datei ist zu groß.' });
     res.status(status).json({ error: status >= 500 ? 'Interner Fehler.' : err.message });
   });
 

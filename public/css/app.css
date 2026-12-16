@@ -2434,3 +2434,25 @@ body.exam-mode .site-footer {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Update im Admin-Bereich */
+.update-log {
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-s);
+  background: var(--ink);
+  color: #fff;
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.nav-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: var(--coral);
+  vertical-align: 0.15rem;
+}

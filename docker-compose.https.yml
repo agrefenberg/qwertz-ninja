@@ -23,6 +23,8 @@ services:
       QN_VIDIS_CLIENT_SECRET: ${QN_VIDIS_CLIENT_SECRET:-}
     volumes:
       - ./data:/data
+      # Programmversionen aus Updates über den Admin-Bereich
+      - ./updates:/updates
     logging: &logging
       driver: json-file
       options:
