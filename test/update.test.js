@@ -99,6 +99,15 @@ test('Update von GitHub: neueste Version holen, prüfen und an den Update-Dienst
   const u = createUpdater({ updatesDir: tmp, supervised: true, codeDir: ROOT, imageDir: ROOT, fetchImpl, send: (m) => sent.push(m) });
   try {
     assert.deepEqual((await u.checkGithub()).version, { commit, datum: '2031-02-03T04:05:06Z', betreff: 'Neue Funktion' });
+    // Hinweis auf neue Version: aus dem Zwischenspeicher, höchstens einmal am Tag bei GitHub nachsehen.
+    const before = calls.length;
+    assert.deepEqual(await u.hint(), { neu: true, version: { commit, datum: '2031-02-03T04:05:06Z', betreff: 'Neue Funktion' } });
+    assert.equal(calls.length, before);
+    fs.rmSync(path.join(tmp, 'hinweis.json'));
+    assert.equal((await u.hint()).neu, true);
+    assert.equal(calls.length, before + 1);
+    await u.hint();
+    assert.equal(calls.length, before + 1);
     const e = await u.stageGithub();
     assert.equal(e.quelle, 'github');
     assert.equal(e.version.commit, commit);

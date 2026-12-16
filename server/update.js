@@ -203,7 +203,34 @@ export function createUpdater({ updatesDir = process.env.QN_UPDATES_DIR, supervi
   async function checkGithub() {
     const latest = await githubLatest();
     const installed = readVersion(codeDir);
+    if (P && !unavailable()) writeJson(path.join(updatesDir, 'hinweis.json'), { geprueft: Date.now(), version: latest });
     return { version: latest, aktuell: !!installed?.commit && installed.commit === latest.commit };
+  }
+
+  // Hinweis „neue Version auf GitHub“: höchstens einmal am Tag nachsehen (Wunsch von Flux).
+  const HINT_MS = 24 * 3600e3;
+  let hintRunning = null;
+  function hintFrom(cached) {
+    const installed = readVersion(codeDir);
+    const v = cached?.version;
+    if (!v?.commit || v.commit === installed?.commit) return { neu: false, version: v || null };
+    // Ist die installierte Version neuer (z. B. ein Testpaket), gibt es nichts zu melden.
+    const newer = !installed?.datum || !v.datum || Date.parse(v.datum) > Date.parse(installed.datum);
+    return { neu: newer, version: v };
+  }
+  async function hint() {
+    if (unavailable()) return { neu: false, version: null };
+    const file = path.join(updatesDir, 'hinweis.json');
+    const cached = readJson(file);
+    if (cached && Date.now() - cached.geprueft < HINT_MS) return hintFrom(cached);
+    hintRunning ??= githubLatest()
+      .then((version) => writeJson(file, { geprueft: Date.now(), version }))
+      .catch(() => writeJson(file, { ...(cached || {}), geprueft: Date.now() }))
+      .finally(() => {
+        hintRunning = null;
+      });
+    await hintRunning;
+    return hintFrom(readJson(file));
   }
 
   async function stageGithub() {
@@ -298,11 +325,12 @@ export function createUpdater({ updatesDir = process.env.QN_UPDATES_DIR, supervi
       laufend: P && !why ? readRunning(updatesDir) : null,
       eingang: P && !why && inbox() ? describe(inbox()) : null,
       verlauf: P && !why ? readHistory(updatesDir) : [],
+      hinweis: P && !why ? hintFrom(readJson(path.join(updatesDir, 'hinweis.json'))) : null,
       repo: GITHUB_REPO,
     };
   }
 
-  return { status, stageZip, stageGithub, checkGithub, start, rollback, discard: discardInbox, unavailable };
+  return { status, stageZip, stageGithub, checkGithub, hint, start, rollback, discard: discardInbox, unavailable };
 }
 
 export function updateRoutes(app, db, { auth, bad, forbidden, updater = createUpdater() }) {
@@ -322,6 +350,7 @@ export function updateRoutes(app, db, { auth, bad, forbidden, updater = createUp
   app.get('/api/admin/update', may, (req, res) => {
     res.json({ ...updater.status(), laufendeTests: runningTests(db) });
   });
+  app.get('/api/admin/update/hinweis', may, wrap(async (req, res) => res.json(await updater.hint())));
   app.post('/api/admin/update/github/pruefen', may, wrap(async (req, res) => res.json(await updater.checkGithub())));
   app.post('/api/admin/update/github', may, wrap(async (req, res) => res.json({ eingang: await updater.stageGithub(), laufendeTests: runningTests(db) })));
   app.post(

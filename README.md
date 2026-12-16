@@ -107,6 +107,8 @@ Ablauf der Installation:
 3. Die App hält an, die Datenbank wird gesichert (`data/sicherung/qwertz-ninja-vor-update-….sqlite`, die letzten 5 bleiben), dann startet die neue Version. Die App ist dabei etwa eine Minute nicht erreichbar.
 4. Gesundheitsprüfung: Antwortet die neue Version nicht innerhalb von 90 Sekunden, wird sie beendet, die Datenbank auf den Stand vor dem Update zurückgespielt und die vorherige Version wieder gestartet. Die Fehlermeldung mit den letzten Zeilen der Programmausgabe steht danach im Admin-Bereich.
 
+Höchstens einmal am Tag fragt der Server bei GitHub nach, ob es eine neuere Version gibt (nur die Versionsnummer, keine Daten). Gibt es eine, zeigt der Menüpunkt **Update** einen Punkt und die Update-Seite einen Hinweis.
+
 Unter „Zurück zur vorherigen Version“ lässt sich das letzte Update auch von Hand zurücknehmen, z. B. wenn die neue Version zwar startet, aber etwas nicht stimmt. Bricht ein Update mitten im Neustart ab (Stromausfall), läuft beim nächsten Start die vorherige Version mit der Sicherung weiter.
 
 Technik: Im Container läuft der Update-Dienst `server/supervisor.js`. Er startet die App als Kindprozess (Benutzer `node`), tauscht sie bei einem Update aus und prüft sie. Programmversionen liegen im Ordner `updates` neben `data` (in `docker-compose.yml` eingebunden), `.env` und `data` bleiben unberührt. Wird per Terminal mit neuem Programmstand neu gebaut (z. B. `docker compose up -d --build` oder der Installationsbefehl), läuft wieder das Programm aus dem Docker-Abbild und die Versionen aus der Oberfläche werden aufgeräumt. Änderungen am Update-Dienst selbst, an Docker oder an Caddy wirken erst nach einem Update per Terminal; die Seite weist darauf hin.

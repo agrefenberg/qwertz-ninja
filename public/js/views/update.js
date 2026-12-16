@@ -109,6 +109,9 @@ export async function updateView(app) {
   }
 
   parts.push(resultCard(s.verlauf[0]));
+  if (s.verfuegbar && s.hinweis?.neu && !s.eingang) {
+    parts.push(h('p.notice', 'Auf GitHub liegt eine neue Version bereit: ', ...versionLine(s.hinweis.version), '. Unten unter „Update von GitHub“ installieren.'));
+  }
 
   if (s.verfuegbar && s.eingang) {
     const e = s.eingang;

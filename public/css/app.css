@@ -2447,3 +2447,12 @@ body.exam-mode .site-footer {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.nav-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: var(--coral);
+  vertical-align: 0.15rem;
+}
