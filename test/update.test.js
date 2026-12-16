@@ -147,15 +147,19 @@ function client() {
     const data = (res.headers.get('content-type') || '').includes('json') ? await res.json() : await res.text();
     return { status: res.status, data };
   };
-  return { get: (u) => call('GET', u), post: (u, b = {}, t) => call('POST', u, b, t), del: (u) => call('DELETE', u) };
+  return { get: (u) => call('GET', u), post: (u, b = {}, t) => call('POST', u, b, t), del: (u) => call('DELETE', u), cookie: () => cookie };
 }
 
+const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qn-sicherung-'));
 before(async () => {
-  server = createApp(openDb(':memory:')).listen(0);
+  server = createApp(openDb(':memory:'), { backupDir }).listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
+after(() => {
+  server.close();
+  fs.rmSync(backupDir, { recursive: true, force: true });
+});
 
 test('Update-Seite: nur Admin, ohne Update-Dienst mit Hinweis', async () => {
   const anon = client();
@@ -174,11 +178,22 @@ test('Update-Seite: nur Admin, ohne Update-Dienst mit Hinweis', async () => {
   // Andere Typen bleiben gesperrt (Schutz vor fremden Formularen).
   assert.equal((await admin.post('/api/admin/update/zip', Buffer.from('x'), 'text/plain')).status, 415);
   assert.equal((await admin.post('/api/admin/teachers', Buffer.from('x'), 'application/zip')).status, 415);
+  // Sicherungen: anlegen, auflisten, herunterladen nur mit Passwort
+  const made = await admin.post('/api/admin/sicherungen', {});
+  assert.equal(made.status, 200);
+  assert.match(made.data.datei, /^qwertz-ninja-\d{8}-\d{4}\.sqlite$/);
+  assert.equal((await admin.get('/api/admin/sicherungen')).data.sicherungen.length, 1);
+  assert.match((await admin.post('/api/admin/sicherungen/download', { datei: made.data.datei, passwort: 'falsch' })).data.error, /Passwort ist falsch/);
+  assert.match((await admin.post('/api/admin/sicherungen/download', { datei: '../qwertz-ninja.sqlite', passwort: 'sehrgeheim123' })).data.error, /gibt es nicht/);
+  const file = await fetch(`${base}/api/admin/sicherungen/download`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: admin.cookie() }, body: JSON.stringify({ datei: made.data.datei, passwort: 'sehrgeheim123' }) });
+  assert.equal(file.status, 200);
+  assert.equal(Buffer.from(await file.arrayBuffer()).subarray(0, 15).toString(), 'SQLite format 3');
   // Lehrkräfte dürfen nicht.
   const t = (await admin.post('/api/admin/teachers', { displayName: 'L', username: 'lehrer' })).data;
   const teacher = client();
   await teacher.post('/api/login', { username: t.username, password: t.password });
   assert.equal((await teacher.get('/api/admin/update')).status, 403);
+  assert.equal((await teacher.get('/api/admin/sicherungen')).status, 403);
 });
 
 // ---------- Update-Dienst mit echtem Neustart ----------

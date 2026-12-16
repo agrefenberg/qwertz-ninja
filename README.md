@@ -135,6 +135,8 @@ Unter Admin › Einstellungen lassen sich Demodaten anlegen und wieder entfernen
 
 Es genügt, den Ordner `data` zu sichern. `./sicherung.sh` legt im laufenden Betrieb eine konsistente Kopie in `data/sicherung` an (die letzten 14 bleiben) und kopiert sie zusätzlich in `QN_BACKUP_DIR` aus `.env`, z. B. auf einen USB-Stick. Das Einrichtungsskript startet die Sicherung jede Nacht um 2:30 Uhr. Steht in `.env` zusätzlich `QN_BACKUP_PASSWORD=…`, wird die externe Kopie verschlüsselt (AES-256, Endung `.enc`); dort bleiben die letzten 30. Das Passwort unbedingt getrennt aufbewahren, ohne es lässt sich die Sicherung nicht mehr öffnen. Vor jedem Update über `installieren.sh` oder über den Admin-Bereich wird automatisch eine Sicherung angelegt.
 
+Ohne Terminal: Unter **Update** im Admin-Bereich (bzw. beim Betreiber) stehen die Sicherungen aus `data/sicherung` zum Herunterladen bereit, nach erneuter Eingabe des eigenen Passworts. „Jetzt sichern“ legt sofort eine neue an. Die Datei enthält alle Konten und Ergebnisse und gehört an einen sicheren Ort.
+
 Wiederherstellen: `sudo ./wiederherstellen.sh data/sicherung/<datei>.sqlite` (oder eine `.enc`-Datei). Das Skript prüft die Datei, stoppt die App, bewahrt die bisherige Datenbank als `data/qwertz-ninja.sqlite.vor-wiederherstellung-<zeit>` auf, spielt die Sicherung ein und startet die App wieder.
 
 ### Passwort vergessen

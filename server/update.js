@@ -333,7 +333,7 @@ export function createUpdater({ updatesDir = process.env.QN_UPDATES_DIR, supervi
   return { status, stageZip, stageGithub, checkGithub, hint, start, rollback, discard: discardInbox, unavailable };
 }
 
-export function updateRoutes(app, db, { auth, bad, forbidden, updater = createUpdater() }) {
+export function updateRoutes(app, db, { auth, bad, forbidden, updater = createUpdater(), backupDir = path.join(path.dirname(path.resolve(process.env.DB_FILE || './data/qwertz-ninja.sqlite')), 'sicherung') }) {
   // Im Einzelschulbetrieb der Admin, im Mehrschulbetrieb nur der Betreiber (nicht die Schul-Admins).
   const may = [
     auth('admin', 'operator'),
@@ -386,6 +386,37 @@ export function updateRoutes(app, db, { auth, bad, forbidden, updater = createUp
     const n = runningTests(db);
     if (n > 0 && req.body?.bestaetigt !== true) throw new UpdateError(`Gerade laufen ${n} Tests oder PLN. Bitte bestätigen, dass die App trotzdem neu starten darf.`);
   };
+  // ---------- Sicherungen der Datenbank (Wunsch von Flux: ohne Terminal erreichbar) ----------
+  // Enthalten alle personenbezogenen Daten: Download nur nach erneuter Passworteingabe.
+  const BACKUP_NAME = /^qwertz-ninja-[\w-]+\.sqlite$/;
+  const listBackups = () =>
+    (fs.existsSync(backupDir) ? fs.readdirSync(backupDir) : [])
+      .filter((f) => BACKUP_NAME.test(f))
+      .map((f) => {
+        const st = fs.statSync(path.join(backupDir, f));
+        return { datei: f, groesse: st.size, zeit: st.mtimeMs, vorUpdate: f.includes('-vor-update-') };
+      })
+      .sort((a, b) => b.zeit - a.zeit);
+
+  app.get('/api/admin/sicherungen', may, (req, res) => res.json({ sicherungen: listBackups(), ordner: 'data/sicherung' }));
+
+  app.post('/api/admin/sicherungen', may, (req, res) => {
+    fs.mkdirSync(backupDir, { recursive: true });
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+    const target = path.join(backupDir, `qwertz-ninja-${stamp}.sqlite`);
+    fs.rmSync(target, { force: true });
+    db.prepare('VACUUM INTO ?').run(target);
+    res.json({ datei: path.basename(target), sicherungen: listBackups() });
+  });
+
+  app.post('/api/admin/sicherungen/download', may, wrap(async (req, res) => {
+    const name = String(req.body?.datei || '');
+    if (!BACKUP_NAME.test(name) || !fs.existsSync(path.join(backupDir, name))) throw new UpdateError('Diese Sicherung gibt es nicht.');
+    await confirmPassword(req);
+    res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+    res.sendFile(path.join(backupDir, name));
+  }));
+
   app.post('/api/admin/update/start', may, wrap(async (req, res) => {
     confirmTests(req);
     await confirmPassword(req);

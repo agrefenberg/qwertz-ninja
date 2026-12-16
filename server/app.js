@@ -74,7 +74,7 @@ function int(v, { min = 0, max = 1e9, name = 'Wert' } = {}) {
   return n;
 }
 
-export function createApp(db, { secureCookies = false, vidis = null, trustProxy = 'loopback', setupToken = '', allowDemo = !secureCookies, updater } = {}) {
+export function createApp(db, { secureCookies = false, vidis = null, trustProxy = 'loopback', setupToken = '', allowDemo = !secureCookies, updater, backupDir } = {}) {
   const app = express();
   app.disable('x-powered-by');
   // Hinter Caddy (eigener Container) ist der Proxy ein Hop entfernt: Dann liefert req.ip die echte Adresse.
@@ -1244,7 +1244,7 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
 
   // ---------- Update aus der Oberfläche (Admin bzw. Betreiber) ----------
 
-  updateRoutes(app, db, { auth, bad, forbidden, ...(updater ? { updater } : {}) });
+  updateRoutes(app, db, { auth, bad, forbidden, ...(updater ? { updater } : {}), ...(backupDir ? { backupDir } : {}) });
 
   // ---------- PLN: 10-Minuten-Abschrift ----------
 

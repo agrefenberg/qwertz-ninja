@@ -216,7 +216,101 @@ export async function updateView(app) {
       )
     );
   }
+  parts.push(await backupCard());
   append(app, parts);
+}
+
+const fmtSize = (bytes) => `${(bytes / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB`;
+
+// Sicherungen der Datenbank herunterladen, ohne Zugang zum Server.
+async function backupCard() {
+  const card = h('section.card');
+  const pw = passwordField();
+  const download = async (ev, datei) => {
+    if (!pw.value()) return toast('Bitte zur Bestätigung das Passwort eingeben.', 'error');
+    ev.target.disabled = true;
+    try {
+      let res;
+      try {
+        res = await fetch('/api/admin/sicherungen/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ datei, passwort: pw.value() }),
+          credentials: 'same-origin',
+        });
+      } catch {
+        throw new Error(OFFLINE_MESSAGE);
+      }
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `Fehler ${res.status}`);
+      const url = URL.createObjectURL(await res.blob());
+      const a = h('a', { href: url, download: datei });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60e3);
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      ev.target.disabled = false;
+    }
+  };
+  const render = (list) => {
+    card.replaceChildren(
+      h('h2', 'Sicherungen der Datenbank'),
+      h(
+        'p.muted.small',
+        'Sicherungen entstehen vor jedem Update, mit „Jetzt sichern“ und auf dem Raspberry Pi jede Nacht (Ordner data/sicherung auf dem Server). Hier lassen sie sich herunterladen, z. B. um sie außerhalb des Servers aufzubewahren. Die Datei enthält alle Konten und Ergebnisse: sicher und nur so lange wie nötig aufbewahren.'
+      ),
+      list.length
+        ? h(
+            'div.table-wrap',
+            h(
+              'table.table',
+              h('thead', h('tr', h('th', 'Zeitpunkt'), h('th', 'Art'), h('th', 'Größe'), h('th', ''))),
+              h(
+                'tbody',
+                list.slice(0, 20).map((b) =>
+                  h(
+                    'tr',
+                    h('td', fmtDate(b.zeit)),
+                    h('td', b.vorUpdate ? 'vor Update' : 'regelmäßig'),
+                    h('td', fmtSize(b.groesse)),
+                    h('td.actions', h('button.small', { onclick: (ev) => download(ev, b.datei) }, 'Herunterladen'))
+                  )
+                )
+              )
+            )
+          )
+        : h('p.muted', 'Noch keine Sicherung vorhanden.'),
+      list.length ? pw.el : null,
+      h(
+        'div.toolbar',
+        h(
+          'button',
+          {
+            onclick: async (ev) => {
+              ev.target.disabled = true;
+              try {
+                const r = await post('/api/admin/sicherungen');
+                toast('Sicherung angelegt');
+                render(r.sicherungen);
+              } catch (err) {
+                toast(err.message, 'error');
+                ev.target.disabled = false;
+              }
+            },
+          },
+          'Jetzt sichern'
+        )
+      )
+    );
+  };
+  try {
+    render((await get('/api/admin/sicherungen')).sicherungen);
+  } catch (err) {
+    card.replaceChildren(h('h2', 'Sicherungen der Datenbank'), h('p.form-error', err.message));
+  }
+  return card;
 }
 
 function githubCard(s, reload) {
