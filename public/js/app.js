@@ -4,6 +4,7 @@ import * as student from './views/student.js';
 import { basicsView } from './views/basics.js';
 import * as teacher from './views/teacher.js';
 import * as admin from './views/admin.js';
+import { updateView } from './views/update.js';
 import { plnSheetNtaView, plnSheetView, plnView, studentPlnView } from './views/pln.js';
 import * as operator from './views/operator.js';
 import { gameView, gamesView } from './views/games.js';
@@ -45,12 +46,14 @@ const ROUTES = {
   admin: [
     ['/', admin.teachersView],
     ['/einstellungen', admin.settingsView],
+    ['/update', updateView],
     ['/konto', teacher.accountView],
   ],
   operator: [
     ['/', operator.schoolsView],
     ['/schule/:id', operator.schoolView],
     ['/einstellungen', operator.operatorSettingsView],
+    ['/update', updateView],
     ['/konto', teacher.accountView],
   ],
 };
@@ -74,11 +77,13 @@ const NAV = {
   admin: [
     ['#/', 'Lehrkräfte'],
     ['#/einstellungen', 'Einstellungen'],
+    ['#/update', 'Update'],
     ['#/konto', 'Konto'],
   ],
   operator: [
     ['#/', 'Schulen'],
     ['#/einstellungen', 'Einstellungen'],
+    ['#/update', 'Update'],
     ['#/konto', 'Konto'],
   ],
 };
@@ -172,7 +177,7 @@ function renderNav() {
   // Schüler ohne Klasse sehen nur die Beitrittsseite, also kein Menü.
   const showMenu = !(state.me.role === 'student' && !state.me.class);
   nav.append(
-    showMenu ? h('span.nav-pill', NAV[state.me.role].filter(([href]) => href !== '#/spiele' || state.me.class?.games).map(([href, label]) => h('a', { href, class: section === href ? 'active' : null }, label))) : '',
+    showMenu ? h('span.nav-pill', NAV[state.me.role].filter(([href]) => (href !== '#/spiele' || state.me.class?.games) && (href !== '#/update' || state.me.role !== 'admin' || state.me.mode === 'single')).map(([href, label]) => h('a', { href, class: section === href ? 'active' : null }, label))) : '',
     state.me.role === 'teacher'
       ? h('button.small', { onclick: () => enterStudentView().catch((err) => toast(err.message, 'error')), title: 'QWERTZ Ninja so sehen, wie Schüler es sehen' }, 'Schüleransicht')
       : '',
