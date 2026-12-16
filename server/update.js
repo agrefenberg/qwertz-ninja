@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { isMulti } from './db.js';
+import { verifyPasswordAsync } from './auth.js';
 import { IMAGE, addHistory, clearRunning, paths, readHistory, readJson, readRunning, readState, readVersion, writeJson } from './update-state.js';
 import { ZipError, readZip } from './zip.js';
 import { PLN_DURATION_MS, PLN_GRACE_MS } from './pln.js';
@@ -336,16 +337,34 @@ export function updateRoutes(app, db, { auth, bad, forbidden, updater = createUp
     updater.discard();
     res.json({ ok: true });
   });
+  // Ein Update führt neuen Code aus: Vor dem Installieren noch einmal das eigene Passwort (Wunsch von Flux).
+  // Nach 5 falschen Versuchen ist die Bestätigung 15 Minuten gesperrt.
+  const failed = new Map();
+  const confirmPassword = async (req) => {
+    const now = Date.now();
+    const f = failed.get(req.user.id);
+    if (f && f.until > now) throw new UpdateError('Zu viele falsche Passwörter. Bitte in 15 Minuten noch einmal versuchen.');
+    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    if (typeof req.body?.passwort !== 'string' || !req.body.passwort) throw new UpdateError('Bitte zur Bestätigung das Passwort eingeben.');
+    if (!row || !(await verifyPasswordAsync(req.body.passwort, row.password_hash))) {
+      const count = (f && f.until <= now && f.count >= 5 ? 0 : f?.count || 0) + 1;
+      failed.set(req.user.id, { count, until: count >= 5 ? now + 15 * 60e3 : 0 });
+      throw new UpdateError('Das Passwort ist falsch.');
+    }
+    failed.delete(req.user.id);
+  };
   const confirmTests = (req) => {
     const n = runningTests(db);
     if (n > 0 && req.body?.bestaetigt !== true) throw new UpdateError(`Gerade laufen ${n} Tests oder PLN. Bitte bestätigen, dass die App trotzdem neu starten darf.`);
   };
   app.post('/api/admin/update/start', may, wrap(async (req, res) => {
     confirmTests(req);
+    await confirmPassword(req);
     res.status(202).json(updater.start());
   }));
   app.post('/api/admin/update/zurueck', may, wrap(async (req, res) => {
     confirmTests(req);
+    await confirmPassword(req);
     updater.rollback();
     res.status(202).json({ ok: true });
   }));

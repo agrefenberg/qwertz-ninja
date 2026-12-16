@@ -174,6 +174,7 @@ test('Update-Seite: nur Admin, ohne Update-Dienst mit Hinweis', async () => {
 
 // ---------- Update-Dienst mit echtem Neustart ----------
 
+const PW = 'sehrgeheim123';
 const freePort = () =>
   new Promise((resolve) => {
     const s = net.createServer().listen(0, () => {
@@ -226,7 +227,10 @@ test('Update-Dienst: Update, Rückfall bei Fehler, zurück zur vorherigen Versio
     assert.equal(up.status, 200, JSON.stringify(up.data));
     assert.equal(up.data.eingang.version.commit, 'b'.repeat(40));
     assert.equal(up.data.eingang.neuePakete, false);
-    assert.equal((await admin.post('/api/admin/update/start', {})).status, 202);
+    // Ohne oder mit falschem Passwort wird nicht installiert.
+    assert.match((await admin.post('/api/admin/update/start', {})).data.error, /Passwort eingeben/);
+    assert.match((await admin.post('/api/admin/update/start', { passwort: 'falsch' })).data.error, /Passwort ist falsch/);
+    assert.equal((await admin.post('/api/admin/update/start', { passwort: PW })).status, 202);
     s = await finished(1);
     assert.equal(s.verlauf[0].ergebnis, 'ok', JSON.stringify(s.verlauf[0]));
     assert.equal(s.installiert.commit, 'b'.repeat(40));
@@ -240,7 +244,7 @@ test('Update-Dienst: Update, Rückfall bei Fehler, zurück zur vorherigen Versio
       change: (files) => files.set('server/index.js', Buffer.from("console.error('Absichtlich kaputt für den Test'); process.exit(3);\n")),
     });
     assert.equal((await admin.post('/api/admin/update/zip', broken, 'application/zip')).status, 200);
-    assert.equal((await admin.post('/api/admin/update/start', {})).status, 202);
+    assert.equal((await admin.post('/api/admin/update/start', { passwort: PW })).status, 202);
     s = await finished(2);
     assert.equal(s.verlauf[0].ergebnis, 'fehler');
     assert.match(s.verlauf[0].meldung, /beendet.*vorherige Version läuft wieder/);
@@ -252,13 +256,13 @@ test('Update-Dienst: Update, Rückfall bei Fehler, zurück zur vorherigen Versio
     // 3. Paket, das sich nicht laden lässt: wird vor dem Neustart abgefangen
     const syntax = buildPackage({ commit: 'd'.repeat(40), change: (files) => files.set('server/app.js', Buffer.from('export const = ;')) });
     assert.equal((await admin.post('/api/admin/update/zip', syntax, 'application/zip')).status, 200);
-    assert.equal((await admin.post('/api/admin/update/start', {})).status, 202);
+    assert.equal((await admin.post('/api/admin/update/start', { passwort: PW })).status, 202);
     s = await finished(3);
     assert.match(s.verlauf[0].meldung, /lässt sich nicht laden/);
     assert.equal(s.installiert.commit, 'b'.repeat(40));
 
     // 4. Zurück zur vorherigen Version (hier: die per Terminal installierte)
-    assert.equal((await admin.post('/api/admin/update/zurueck', {})).status, 202);
+    assert.equal((await admin.post('/api/admin/update/zurueck', { passwort: PW })).status, 202);
     s = await finished(4);
     assert.equal(s.verlauf[0].ergebnis, 'ok');
     assert.equal(s.ausAbbild, true);

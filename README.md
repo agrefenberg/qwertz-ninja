@@ -98,7 +98,7 @@ Zwei Wege:
 - **Von GitHub:** „Nach neuer Version suchen“ zeigt den neuesten Stand von `main`, „Herunterladen und prüfen“ holt ihn. Der Server braucht dafür Internetzugang.
 - **ZIP-Datei hochladen:** `qwertz-ninja.zip` oder `qwertz-ninja-raspi.zip` aus `scripts/pakete.sh`. Beide enthalten in `server/VERSION.json` die Version und eine SHA-256-Prüfsumme jeder Datei. Angenommen wird nur ein vollständiges, unverändertes Paket; Pakete mit `data`, `.env` oder `node_modules` und ältere Pakete ohne Update-Funktion werden abgelehnt.
 
-Vor der Installation zeigt die Seite die neue und die installierte Version und warnt, wenn das Paket älter ist oder schon installiert. Laufen gerade Tests oder PLN, muss man den Neustart ausdrücklich bestätigen; der Zwischenstand der Schüler bleibt gespeichert, die Zeit läuft weiter.
+Vor der Installation zeigt die Seite die neue und die installierte Version und warnt, wenn das Paket älter ist oder schon installiert. Installieren und Zurücknehmen verlangen noch einmal das eigene Passwort (nach 5 falschen Versuchen 15 Minuten gesperrt), damit niemand an einem angemeldet gelassenen Rechner ein Update einspielt. Laufen gerade Tests oder PLN, muss man den Neustart ausdrücklich bestätigen; der Zwischenstand der Schüler bleibt gespeichert, die Zeit läuft weiter.
 
 Ablauf der Installation:
 

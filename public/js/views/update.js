@@ -1,5 +1,5 @@
 // Update aus dem Admin-Bereich (Einzelschule) bzw. für den Betreiber (Mehrschulbetrieb).
-import { OFFLINE_MESSAGE, append, del, fmtDate, get, h, post, swapView, toast } from '../ui.js';
+import { OFFLINE_MESSAGE, append, del, fmtDate, get, h, passwordInput, post, swapView, toast } from '../ui.js';
 
 const STEPS = {
   vorbereiten: 'Paket wird vorbereitet',
@@ -9,6 +9,12 @@ const STEPS = {
 };
 const KINDS = { update: 'Update', zurueck: 'Zurück zur vorherigen Version', start: 'Start nach Neustart', terminal: 'Update per Terminal' };
 const SOURCES = { zip: 'ZIP-Datei', github: 'GitHub' };
+
+// Vor dem Installieren noch einmal das eigene Passwort, weil ein Update neuen Code auf dem Server ausführt.
+function passwordField() {
+  const input = passwordInput({ autocomplete: 'current-password', required: true });
+  return { el: h('label', 'Passwort zur Bestätigung', input), value: () => input.querySelector?.('input')?.value ?? input.value };
+}
 
 const shortVersion = (v) => (v?.commit ? `${v.commit.slice(0, 7)}${v.datum ? ` vom ${fmtDate(Date.parse(v.datum))}` : ''}` : 'unbekannt');
 const versionLine = (v) => [h('b.mono', shortVersion(v)), v?.betreff ? h('span.muted', ` · ${v.betreff}`) : null];
@@ -107,11 +113,13 @@ export async function updateView(app) {
   if (s.verfuegbar && s.eingang) {
     const e = s.eingang;
     const tests = testsCheckbox(s.laufendeTests);
+    const pw = passwordField();
     const install = async (ev) => {
       if (!tests.ok()) return toast('Bitte bestätigen, dass die App trotz laufender Tests neu starten darf.', 'error');
+      if (!pw.value()) return toast('Bitte zur Bestätigung das Passwort eingeben.', 'error');
       ev.target.disabled = true;
       try {
-        await post('/api/admin/update/start', { bestaetigt: s.laufendeTests > 0 });
+        await post('/api/admin/update/start', { bestaetigt: s.laufendeTests > 0, passwort: pw.value() });
         reload();
       } catch (err) {
         toast(err.message, 'error');
@@ -132,6 +140,7 @@ export async function updateView(app) {
           : null,
         h('p.muted.small', 'Vor dem Neustart wird die Datenbank gesichert. Die App ist etwa eine Minute nicht erreichbar.'),
         tests.el,
+        pw.el,
         h(
           'div.toolbar',
           h('button.primary', { onclick: install }, 'Jetzt installieren'),
@@ -145,6 +154,7 @@ export async function updateView(app) {
 
   if (s.verfuegbar && s.vorher) {
     const tests = testsCheckbox(s.laufendeTests);
+    const pw = passwordField();
     parts.push(
       h(
         'section.card',
@@ -152,15 +162,17 @@ export async function updateView(app) {
         h('p', 'Vorherige Version: ', ...versionLine(s.vorher)),
         h('p.muted.small', 'Hilft, wenn die neue Version zwar startet, aber etwas nicht richtig funktioniert. Die Daten bleiben erhalten.'),
         tests.el,
+        pw.el,
         h(
           'button',
           {
             onclick: async (ev) => {
               if (!tests.ok()) return toast('Bitte bestätigen, dass die App trotz laufender Tests neu starten darf.', 'error');
+              if (!pw.value()) return toast('Bitte zur Bestätigung das Passwort eingeben.', 'error');
               if (!confirm('Zur vorherigen Version zurückkehren? Die App startet dabei neu.')) return;
               ev.target.disabled = true;
               try {
-                await post('/api/admin/update/zurueck', { bestaetigt: s.laufendeTests > 0 });
+                await post('/api/admin/update/zurueck', { bestaetigt: s.laufendeTests > 0, passwort: pw.value() });
                 reload();
               } catch (err) {
                 toast(err.message, 'error');
