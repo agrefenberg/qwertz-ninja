@@ -192,7 +192,7 @@ export async function updateView(app) {
                   h('td', fmtDate(v.zeit)),
                   h('td', KINDS[v.art] || v.art, v.quelle ? h('span.muted', ` (${SOURCES[v.quelle] || v.quelle})`) : null),
                   h('td.mono', v.version ? shortVersion(v.version) : '–'),
-                  h('td', v.ergebnis === 'ok' ? h('span.tag.tag-ok', 'OK') : h('span.tag.tag-test', 'Fehler'))
+                  h('td', v.ergebnis === 'ok' ? h('span.tag.tag-ok', 'OK') : h('span.tag.tag-test', { title: v.meldung || '' }, 'Fehler'))
                 )
               )
             )

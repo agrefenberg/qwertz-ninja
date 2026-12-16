@@ -89,7 +89,31 @@ npm start
 
 Umgebungsvariablen: `PORT` (Standard 3000), `DB_FILE` (Standard `./data/qwertz-ninja.sqlite`), `SECURE_COOKIES=1` hinter HTTPS, `TRUST_PROXY` (Anzahl der Proxys vor der App, Standard nur `loopback`), `QN_SETUP_TOKEN` (Einrichtungs-Code für den ersten Admin), `QN_ALLOW_DEMO=1` (Demodaten trotz HTTPS erlauben).
 
-### Aktualisieren
+### Update über den Admin-Bereich (ohne Terminal)
+
+Unter **Update** im Admin-Bereich lässt sich QWERTZ Ninja ohne Zugang zum Terminal des Servers aktualisieren. Im Einzelschulbetrieb darf das der Admin, im Mehrschulbetrieb nur der Betreiber (die Schul-Admins sehen den Punkt nicht), denn ein Update tauscht den Programmcode aus.
+
+Zwei Wege:
+
+- **Von GitHub:** „Nach neuer Version suchen“ zeigt den neuesten Stand von `main`, „Herunterladen und prüfen“ holt ihn. Der Server braucht dafür Internetzugang.
+- **ZIP-Datei hochladen:** `qwertz-ninja.zip` oder `qwertz-ninja-raspi.zip` aus `scripts/pakete.sh`. Beide enthalten in `server/VERSION.json` die Version und eine SHA-256-Prüfsumme jeder Datei. Angenommen wird nur ein vollständiges, unverändertes Paket; Pakete mit `data`, `.env` oder `node_modules` und ältere Pakete ohne Update-Funktion werden abgelehnt.
+
+Vor der Installation zeigt die Seite die neue und die installierte Version und warnt, wenn das Paket älter ist oder schon installiert. Laufen gerade Tests oder PLN, muss man den Neustart ausdrücklich bestätigen; der Zwischenstand der Schüler bleibt gespeichert, die Zeit läuft weiter.
+
+Ablauf der Installation:
+
+1. Die neue Version wird in `updates/versionen` entpackt. Sind die Programmpakete gleich, werden sie übernommen, sonst lädt `npm ci` sie aus dem Internet.
+2. Probestart: Lassen sich alle Programmteile laden? Wenn nicht, bricht das Update ab, bevor etwas verändert wird.
+3. Die App hält an, die Datenbank wird gesichert (`data/sicherung/qwertz-ninja-vor-update-….sqlite`, die letzten 5 bleiben), dann startet die neue Version. Die App ist dabei etwa eine Minute nicht erreichbar.
+4. Gesundheitsprüfung: Antwortet die neue Version nicht innerhalb von 90 Sekunden, wird sie beendet, die Datenbank auf den Stand vor dem Update zurückgespielt und die vorherige Version wieder gestartet. Die Fehlermeldung mit den letzten Zeilen der Programmausgabe steht danach im Admin-Bereich.
+
+Unter „Zurück zur vorherigen Version“ lässt sich das letzte Update auch von Hand zurücknehmen, z. B. wenn die neue Version zwar startet, aber etwas nicht stimmt. Bricht ein Update mitten im Neustart ab (Stromausfall), läuft beim nächsten Start die vorherige Version mit der Sicherung weiter.
+
+Technik: Im Container läuft der Update-Dienst `server/supervisor.js`. Er startet die App als Kindprozess (Benutzer `node`), tauscht sie bei einem Update aus und prüft sie. Programmversionen liegen im Ordner `updates` neben `data` (in `docker-compose.yml` eingebunden), `.env` und `data` bleiben unberührt. Wird per Terminal mit neuem Programmstand neu gebaut (z. B. `docker compose up -d --build` oder der Installationsbefehl), läuft wieder das Programm aus dem Docker-Abbild und die Versionen aus der Oberfläche werden aufgeräumt. Änderungen am Update-Dienst selbst, an Docker oder an Caddy wirken erst nach einem Update per Terminal; die Seite weist darauf hin.
+
+Wichtig: Die Update-Funktion kommt mit dieser Version. Damit sie läuft, braucht es **einmal** ein Update per Terminal wie unten beschrieben.
+
+### Aktualisieren per Terminal
 
 Auf dem Raspberry Pi mit GitHub-Installation genügt der Installationsbefehl von oben. Sonst die neue Zip-Datei in denselben Ordner entpacken (der Ordner `data` und die Einstellungen in `.env` bleiben dabei erhalten) und neu starten:
 
@@ -107,7 +131,7 @@ Unter Admin › Einstellungen lassen sich Demodaten anlegen und wieder entfernen
 
 ### Sicherung
 
-Es genügt, den Ordner `data` zu sichern. `./sicherung.sh` legt im laufenden Betrieb eine konsistente Kopie in `data/sicherung` an (die letzten 14 bleiben) und kopiert sie zusätzlich in `QN_BACKUP_DIR` aus `.env`, z. B. auf einen USB-Stick. Das Einrichtungsskript startet die Sicherung jede Nacht um 2:30 Uhr. Steht in `.env` zusätzlich `QN_BACKUP_PASSWORD=…`, wird die externe Kopie verschlüsselt (AES-256, Endung `.enc`); dort bleiben die letzten 30. Das Passwort unbedingt getrennt aufbewahren, ohne es lässt sich die Sicherung nicht mehr öffnen. Vor jedem Update über `installieren.sh` wird automatisch eine Sicherung angelegt.
+Es genügt, den Ordner `data` zu sichern. `./sicherung.sh` legt im laufenden Betrieb eine konsistente Kopie in `data/sicherung` an (die letzten 14 bleiben) und kopiert sie zusätzlich in `QN_BACKUP_DIR` aus `.env`, z. B. auf einen USB-Stick. Das Einrichtungsskript startet die Sicherung jede Nacht um 2:30 Uhr. Steht in `.env` zusätzlich `QN_BACKUP_PASSWORD=…`, wird die externe Kopie verschlüsselt (AES-256, Endung `.enc`); dort bleiben die letzten 30. Das Passwort unbedingt getrennt aufbewahren, ohne es lässt sich die Sicherung nicht mehr öffnen. Vor jedem Update über `installieren.sh` oder über den Admin-Bereich wird automatisch eine Sicherung angelegt.
 
 Wiederherstellen: `sudo ./wiederherstellen.sh data/sicherung/<datei>.sqlite` (oder eine `.enc`-Datei). Das Skript prüft die Datei, stoppt die App, bewahrt die bisherige Datenbank als `data/qwertz-ninja.sqlite.vor-wiederherstellung-<zeit>` auf, spielt die Sicherung ein und startet die App wieder.
 

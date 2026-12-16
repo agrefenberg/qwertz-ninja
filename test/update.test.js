@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { readZip, writeZip, ZipError } from '../server/zip.js';
-import { checkPackage, runningTests, UpdateError } from '../server/update.js';
+import { checkPackage, createUpdater, runningTests, UpdateError } from '../server/update.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -77,6 +77,48 @@ test('Laufende Tests und PLN werden erkannt', () => {
   assert.equal(runningTests(db, now + 10 * 60e3), 0);
   db.prepare('UPDATE test_attempts SET submitted_at = ?').run(now);
   assert.equal(runningTests(db, now), 0);
+});
+
+test('Update von GitHub: neueste Version holen, prüfen und an den Update-Dienst übergeben', { timeout: 120e3 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qn-github-'));
+  const commit = 'e'.repeat(40);
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url.endsWith('/commits/main')) {
+      return new Response(JSON.stringify({ sha: commit, commit: { message: 'Neue Funktion\n\nDetails', committer: { date: '2031-02-03T04:05:06Z' } } }), { status: 200 });
+    }
+    if (url.includes('codeload.github.com')) {
+      // GitHub legt alles in einen Ordner „repo-sha/“ und liefert keine Prüfsummen.
+      const entries = readZip(buildPackage()).filter((e) => e.name !== 'server/VERSION.json');
+      return new Response(writeZip(entries.map((e) => ({ ...e, name: `qwertz-ninja-${commit}/${e.name}` }))), { status: 200 });
+    }
+    return new Response('', { status: 404 });
+  };
+  const sent = [];
+  const u = createUpdater({ updatesDir: tmp, supervised: true, codeDir: ROOT, imageDir: ROOT, fetchImpl, send: (m) => sent.push(m) });
+  try {
+    assert.deepEqual((await u.checkGithub()).version, { commit, datum: '2031-02-03T04:05:06Z', betreff: 'Neue Funktion' });
+    const e = await u.stageGithub();
+    assert.equal(e.quelle, 'github');
+    assert.equal(e.version.commit, commit);
+    assert.equal(e.gleich, false);
+    assert.ok(calls.some((c) => c === `https://codeload.github.com/agrefenberg/qwertz-ninja/zip/${commit}`));
+    assert.equal(u.status().eingang.version.commit, commit);
+    const { name } = u.start();
+    assert.throws(() => u.start(), /läuft bereits/);
+    for (let i = 0; i < 200 && !sent.length; i++) await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(sent, [{ typ: 'update', name, quelle: 'github' }], JSON.stringify(u.status().verlauf));
+    const version = JSON.parse(fs.readFileSync(path.join(tmp, 'versionen', name, 'server', 'VERSION.json'), 'utf8'));
+    assert.equal(version.commit, commit);
+    assert.ok(fs.existsSync(path.join(tmp, 'versionen', name, 'node_modules', 'express')));
+
+    // GitHub nicht erreichbar: verständliche Meldung
+    const offline = createUpdater({ updatesDir: tmp, supervised: true, codeDir: ROOT, fetchImpl: async () => { throw new Error('offline'); } });
+    await assert.rejects(offline.checkGithub(), /nicht erreichbar/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 // ---------- Rechte über die API ----------
