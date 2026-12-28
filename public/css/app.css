@@ -2468,33 +2468,39 @@ body.exam-mode .site-footer {
   vertical-align: 0.15rem;
 }
 
-/* ---------- Schwierigkeitsstufen von Texten ---------- */
-.tag-level-1 {
+/* ---------- Kennzeichnung von Texten ---------- */
+.tag-letters {
   background: var(--green);
 }
-.tag-level-2 {
+.tag-digits {
   background: var(--blue);
 }
-.tag-level-3 {
+.tag-special {
   background: var(--pink);
 }
-.level-filter {
+.kind-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.kind-filter {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 0.4rem;
   margin: 0 0 1rem;
 }
-.level-btn[aria-pressed='true'] {
+.kind-btn[aria-pressed='true'] {
   background: var(--ink);
   color: #fff;
 }
-[data-level-filter='1'] [data-level]:not([data-level='1']),
-[data-level-filter='2'] [data-level]:not([data-level='2']),
-[data-level-filter='3'] [data-level]:not([data-level='3']) {
+[data-kind-filter='letters'] [data-kinds]:not([data-kinds~='letters']),
+[data-kind-filter='digits'] [data-kinds]:not([data-kinds~='digits']),
+[data-kind-filter='special'] [data-kinds]:not([data-kinds~='special']) {
   display: none;
 }
+.tile .kind-pills {
+  margin-top: auto;
+}
 .tile .tag {
-  align-self: flex-start;
   box-shadow: 0 0 0 2px var(--ink);
 }

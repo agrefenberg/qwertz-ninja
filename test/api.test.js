@@ -1,3 +1,4 @@
+import { textRank } from '../public/js/text-level.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../server/db.js';
@@ -179,10 +180,10 @@ test('Gesamtablauf: Einrichtung, Lehrkraft, Klasse, Übung, Test, Note, Export',
   const text = await teacher.post('/api/texts', { title: 'Testtext', content: 'Das ist ein „kurzer“ Testtext für den Test. Er ist lang genug.' });
   const texts = (await s1.get('/api/texts')).data;
   assert.ok(texts.some((x) => x.id === text.data.id && x.own));
-  // Stufe kommt aus dem Inhalt (Anführungszeichen = Stufe 3); mitgelieferte Texte von leicht nach schwer.
-  assert.equal(texts.find((x) => x.id === text.data.id).level, 3);
+  // Kennzeichnung kommt aus dem Inhalt (Anführungszeichen = Sonderzeichen); mitgelieferte Texte von leicht nach schwer.
+  assert.deepEqual(texts.find((x) => x.id === text.data.id).kinds, ['special']);
   assert.equal(texts.some((x) => 'content' in x), false);
-  const builtinLevels = texts.filter((x) => !x.own).map((x) => x.level);
+  const builtinLevels = texts.filter((x) => !x.own).map((x) => textRank(x.kinds));
   assert.deepEqual(builtinLevels, [...builtinLevels].sort((a, b) => a - b));
   assert.equal((await s1.get(`/api/texts/${text.data.id}`)).data.content.includes('"kurzer"'), true);
 

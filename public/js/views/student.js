@@ -1,5 +1,5 @@
 import { openPlnCards } from './pln.js';
-import { append, errorBox, fmtDate, fmtDuration, fmtNum, fmtRate, formData, get, h, levelFilter, levelTag, patch, post, sparkline, toast } from '../ui.js';
+import { append, errorBox, fmtDate, fmtDuration, fmtNum, fmtRate, formData, get, h, kindFilter, kindPills, patch, post, sparkline, toast } from '../ui.js';
 import { Trainer } from '../trainer.js';
 import { contrastExercise, randomWords, weakExercise, wordsExercise } from '../words.js';
 import { LESSONS, lessonById } from '../course.js';
@@ -148,14 +148,14 @@ export async function practiceView(app, { kind }) {
     append(app, 
       h('p', h('a', { href: '#/' }, '← Zurück')),
       h('h1', 'Texte'),
-      h('p.muted.small', 'Stufe 1 hat nur Buchstaben, Punkt und Komma. In Stufe 2 kommen Zahlen dazu, in Stufe 3 Sonderzeichen. Fang leicht an und steigere dich.'),
-      levelFilter(app),
+      h('p.muted.small', 'Fang mit „Nur Buchstaben“ an und steigere dich.'),
+      kindFilter(app),
       h(
         'div.tiles',
         texts.map((t) => {
-          const el = tile(`#/ueben/text/${t.id}`, t.title, `${t.length} Zeichen${t.mine ? ' · von deiner Lehrkraft' : ''}`);
-          el.dataset.level = t.level;
-          el.append(levelTag(t.level));
+          const el = tile(`#/ueben/text/${t.id}`, t.title, t.mine ? 'von deiner Lehrkraft' : '');
+          el.dataset.kinds = t.kinds.join(' ');
+          el.append(kindPills(t.kinds));
           return el;
         })
       )

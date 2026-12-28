@@ -18,15 +18,14 @@ test('Schlüssel der mitgelieferten Texte sind eindeutig und vollständig', () =
   }
 });
 
-test('Schwierigkeitsstufe wird aus dem Inhalt berechnet', async () => {
-  const { textLevel } = await import('../public/js/text-level.js');
-  assert.equal(textLevel('Äpfel, Birnen und Öl. Straße'), 1);
-  assert.equal(textLevel('Wir treffen uns um 8 Uhr.'), 2);
-  assert.equal(textLevel('Ein Bindestrich-Wort.'), 3);
-  assert.equal(textLevel('Was nun?'), 3);
-  assert.equal(textLevel('Preis 5 €'), 3);
-  // Jede Stufe hat mitgelieferte Texte, Stufe 1 mindestens zehn.
-  const levels = BUILTIN_TEXTS.map((t) => textLevel(t.content));
-  assert.ok(levels.filter((l) => l === 1).length >= 10);
-  assert.ok(levels.includes(2) && levels.includes(3));
+test('Kennzeichnung wird aus dem Inhalt berechnet', async () => {
+  const { textKinds } = await import('../public/js/text-level.js');
+  assert.deepEqual(textKinds('Äpfel, Birnen und Öl. Straße'), ['letters']);
+  assert.deepEqual(textKinds('Wir treffen uns um 8 Uhr.'), ['digits']);
+  assert.deepEqual(textKinds('Ein Bindestrich-Wort.'), ['special']);
+  assert.deepEqual(textKinds('Was kostet das? 5 €'), ['digits', 'special']);
+  // Jede Art hat mitgelieferte Texte, reine Buchstabentexte mindestens zehn.
+  const kinds = BUILTIN_TEXTS.map((t) => textKinds(t.content));
+  assert.ok(kinds.filter((k) => k.includes('letters')).length >= 10);
+  assert.ok(kinds.some((k) => k.includes('digits')) && kinds.some((k) => k.includes('special')));
 });
