@@ -150,7 +150,7 @@ export async function practiceView(app, { kind }) {
       h('h1', 'Texte'),
       h(
         'div.tiles',
-        texts.map((t) => tile(`#/ueben/text/${t.id}`, t.title, `${t.length} Zeichen${t.own ? ' · von deiner Lehrkraft' : ''}`))
+        texts.map((t) => tile(`#/ueben/text/${t.id}`, t.title, `${t.length} Zeichen${t.own ? (t.mine ? ' · von deiner Lehrkraft' : ' · von deiner Schule') : ''}`))
       )
     );
     return;

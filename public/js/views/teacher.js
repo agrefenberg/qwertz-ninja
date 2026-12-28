@@ -3,6 +3,7 @@ import { enterStudentView, refreshMe, state } from '../app.js';
 import { errorAnalysis, stars } from './student.js';
 import { plnSection } from './pln.js';
 import { courseMiniBar, courseSection } from './course-overview.js';
+import { ACCEPT, HINT_TEXT, MAX_FILES, TEXT_MAX, TEXT_MIN, lengthHint, parseTextFile, readFileText } from '../textimport.js';
 
 const KIND_LABEL = { text: 'Text', words: 'Wörter', weak: 'Schwachstellen', basics: 'Grundstellung', exercise: 'Aufgabe', test: 'Test', course: 'Kurs', focus: 'Fehlertraining' };
 
@@ -349,7 +350,7 @@ function assignmentForm(classId, texts, schemes, reload) {
       h('label', 'Art', typeSel),
       h('label', 'Titel', h('input', { name: 'title', required: true, maxlength: 120, placeholder: 'z. B. Lernzielkontrolle 1' }))
     ),
-    h('label', 'Text', h('select', { name: 'textId', required: true }, texts.map((t) => h('option', { value: t.id }, `${t.title}${t.own ? ' (eigener Text)' : ''} · ${t.length} Zeichen`)))),
+    h('label', 'Text', h('select', { name: 'textId', required: true }, texts.map((t) => h('option', { value: t.id }, `${t.title}${textOrigin(t)} · ${t.length} Zeichen`)))),
     testFields,
     exerciseFields,
     h('label', 'Frist (optional)', h('input', { name: 'dueAt', type: 'datetime-local' })),
@@ -527,22 +528,121 @@ export async function studentView(app, { id }) {
 
 // ---------- Texte ----------
 
+// Herkunft eines Textes für Auswahllisten
+export function textOrigin(t) {
+  if (!t.own) return '';
+  return t.mine ? ' (eigener Text)' : ' (Schulpool)';
+}
+
+// Hinweis-Marke, wenn ein Text außerhalb von 400–1500 Zeichen liegt (nur Markierung, kein Verbot)
+function lengthTag(hint) {
+  return hint ? h('span.tag.tag-warn', { title: `Empfohlen sind ${TEXT_MIN}–${TEXT_MAX} Zeichen.` }, HINT_TEXT[hint]) : null;
+}
+
+const SHARE_LABEL = 'Für alle Lehrkräfte der Schule freigeben (Schulpool)';
+
+function importCard(reload) {
+  let items = [];
+  const list = h('div');
+  const shareBox = h('input', { type: 'checkbox', name: 'shared', checked: true });
+  const submit = h('button.primary', { type: 'submit', disabled: true }, 'Importieren');
+  const input = h('input', {
+    type: 'file',
+    multiple: true,
+    accept: ACCEPT,
+    'aria-label': 'Textdateien auswählen',
+    onchange: async () => {
+      const files = [...input.files];
+      const accepted = files.filter((f) => /\.(txt|md|markdown)$/i.test(f.name));
+      const skipped = files.length - accepted.length;
+      items = await Promise.all(accepted.slice(0, MAX_FILES).map(async (f) => ({ file: f.name, ...parseTextFile(f.name, await readFileText(f)) })));
+      render(skipped, Math.max(0, accepted.length - MAX_FILES));
+    },
+  });
+
+  const usable = () => items.filter((it) => it.hint !== 'empty' && it.hint !== 'toolong');
+
+  function render(skipped = 0, tooMany = 0) {
+    const n = usable().length;
+    submit.disabled = !n;
+    submit.textContent = n === 1 ? '1 Text importieren' : `${n} Texte importieren`;
+    list.replaceChildren(...[
+      skipped ? h('p.notice', `${skipped} Datei${skipped === 1 ? '' : 'en'} übersprungen: Nur .txt- und .md-Dateien werden übernommen.`) : null,
+      tooMany ? h('p.notice', `Höchstens ${MAX_FILES} Dateien auf einmal. ${tooMany} weitere bitte in einem zweiten Durchgang importieren.`) : null,
+      items.length
+        ? h(
+            'ul.list.import-list',
+            items.map((it) => {
+              const bad = it.hint === 'empty' || it.hint === 'toolong';
+              return h(
+                'li',
+                h('input', { value: it.title, maxlength: 120, disabled: bad, 'aria-label': `Titel für ${it.file}`, oninput: (e) => (it.title = e.target.value) }),
+                h('span.muted.small', `${it.file} · ${it.length} Zeichen`),
+                lengthTag(it.hint),
+                bad ? h('span.muted.small', 'wird übersprungen') : null,
+                h('p.import-preview.muted.small', it.content.slice(0, 160) + (it.content.length > 160 ? ' …' : ''))
+              );
+            })
+          )
+        : null,
+    ].filter(Boolean));
+  }
+
+  const form = h(
+    'form',
+    {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const showError = errorBox(form);
+        const texts = usable().map((it) => ({ title: it.title.trim() || it.file, content: it.content }));
+        try {
+          const r = await post('/api/texts/import', { texts, shared: shareBox.checked });
+          const marked = r.imported.filter((t) => t.lengthHint).length;
+          toast(`${r.imported.length} ${r.imported.length === 1 ? 'Text' : 'Texte'} importiert${marked ? `, ${marked} außerhalb von ${TEXT_MIN}–${TEXT_MAX} Zeichen` : ''}`);
+          reload();
+        } catch (err) {
+          showError(err.message);
+        }
+      },
+    },
+    h('h2', 'Texte aus Dateien importieren'),
+    h(
+      'p.muted.small',
+      `Wähle eine oder mehrere .txt- oder .md-Dateien (bis zu ${MAX_FILES}). Jede Datei wird ein Text. Den Titel nimmt QWERTZ Ninja aus der ersten Überschrift (# …) oder aus dem Dateinamen; du kannst ihn vor dem Import ändern. Empfohlen sind ${TEXT_MIN}–${TEXT_MAX} Zeichen je Text, andere Längen werden markiert.`
+    ),
+    h('label', 'Dateien', input),
+    list,
+    h('label.inline', shareBox, ` ${SHARE_LABEL}`),
+    h('div.toolbar', submit)
+  );
+  return h('section.card', form);
+}
+
 export async function textsView(app) {
   const texts = await get('/api/texts');
   const reload = () => swapView(app, (c) => textsView(c));
-  const own = texts.filter((t) => t.own);
+  const own = texts.filter((t) => t.mine);
+  const pool = texts.filter((t) => t.own && !t.mine);
   const builtin = texts.filter((t) => !t.own);
 
   function editor(t = null) {
+    const content = h('textarea', { name: 'content', rows: 8, required: true, minlength: 20, maxlength: 20000, oninput: () => count() }, t?.content ?? '');
+    const counter = h('span.muted.small');
+    const count = () => {
+      const n = content.value.replace(/\s+/g, ' ').trim().length;
+      counter.replaceChildren(...[`${n} Zeichen `, lengthTag(n ? lengthHint(n) : null)].filter(Boolean));
+    };
+    count();
     const form = h(
       'form',
       {
         onsubmit: async (e) => {
           e.preventDefault();
           const showError = errorBox(form);
+          const data = { ...formData(form), shared: form.elements.shared.checked };
           try {
-            if (t) await put(`/api/texts/${t.id}`, formData(form));
-            else await post('/api/texts', formData(form));
+            if (t) await put(`/api/texts/${t.id}`, data);
+            else await post('/api/texts', data);
             toast('Text gespeichert');
             reload();
           } catch (err) {
@@ -552,8 +652,10 @@ export async function textsView(app) {
       },
       h('h2', t ? 'Text bearbeiten' : 'Neuer Text'),
       h('label', 'Titel', h('input', { name: 'title', required: true, maxlength: 120, value: t?.title })),
-      h('label', 'Text', h('textarea', { name: 'content', rows: 8, required: true, minlength: 20, maxlength: 20000 }, t?.content ?? '')),
+      h('label', 'Text', content),
+      h('p', counter),
       h('p.muted.small', 'Zeilenumbrüche werden zu Leerzeichen. Typografische Anführungszeichen werden durch " ersetzt.'),
+      h('label.inline', h('input', { type: 'checkbox', name: 'shared', checked: t?.shared }), ` ${SHARE_LABEL}`),
       h('div.toolbar', h('button.primary', { type: 'submit' }, 'Speichern'), t ? h('button', { type: 'button', onclick: reload }, 'Abbrechen') : null)
     );
     return h('section.card', form);
@@ -571,13 +673,23 @@ export async function textsView(app) {
               'li',
               h('strong', t.title),
               h('span.muted.small', ` · ${t.length} Zeichen `),
+              t.shared ? h('span.tag', { title: 'Alle Lehrkräfte deiner Schule sehen diesen Text.' }, 'Schulpool') : null,
+              lengthTag(t.lengthHint),
               h('button.small', { onclick: async () => editorSlot.replaceChildren(editor(await get(`/api/texts/${t.id}`))) }, 'Bearbeiten'),
-              h('button.small.danger', { onclick: confirmDo(`Text "${t.title}" löschen? Aufgaben mit diesem Text werden ebenfalls gelöscht.`, async () => (await del(`/api/texts/${t.id}`), reload())) }, 'Löschen')
+              h('button.small.danger', { onclick: confirmDo(`Text "${t.title}" löschen? Deine Aufgaben mit diesem Text werden ebenfalls gelöscht.`, async () => (await del(`/api/texts/${t.id}`), reload())) }, 'Löschen')
             )
           )
         )
       : h('p.muted', 'Noch keine eigenen Texte. Deine Klassen sehen eigene Texte zusätzlich zur Textsammlung.'),
+    importCard(reload),
     editorSlot,
+    pool.length
+      ? [
+          h('h2', 'Schulpool: Texte anderer Lehrkräfte'),
+          h('p.muted.small', 'Diese Texte haben Lehrkräfte deiner Schule freigegeben. Du kannst sie in Aufgaben, Tests und PLN verwenden; ändern kann sie nur, wer sie angelegt hat.'),
+          h('ul.list', pool.map((t) => h('li', t.title, h('span.muted.small', ` · ${t.length} Zeichen · von ${t.ownerName || 'einer Lehrkraft'} `), lengthTag(t.lengthHint)))),
+        ]
+      : null,
     h('h2', 'Mitgelieferte Textsammlung'),
     h('ul.list', builtin.map((t) => h('li', t.title, h('span.muted.small', ` · ${t.length} Zeichen`))))
   );

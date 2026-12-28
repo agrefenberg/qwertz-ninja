@@ -219,7 +219,7 @@ export function plnSection(classId, texts, schemes) {
       'div.grid3',
       h('label', 'Titel', h('input', { name: 'title', required: true, maxlength: 120, placeholder: 'z. B. 2. Tipp-PLN' })),
       h('label', 'Vorlage nach den Richtlinien', settings.preset),
-      h('label', 'Text', h('select', { name: 'textId', required: true }, longFirst.map((t) => h('option', { value: t.id }, `${t.title}${t.own ? ' (eigener Text)' : ''} · ${t.length} Zeichen`))))
+      h('label', 'Text', h('select', { name: 'textId', required: true }, longFirst.map((t) => h('option', { value: t.id }, `${t.title}${t.own ? (t.mine ? ' (eigener Text)' : ' (Schulpool)') : ''} · ${t.length} Zeichen`))))
     ),
     settings.line,
     settings.details,
