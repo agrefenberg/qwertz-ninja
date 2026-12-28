@@ -102,10 +102,12 @@ Vor der Installation zeigt die Seite die neue und die installierte Version und w
 
 Ablauf der Installation:
 
-1. Die neue Version wird in `updates/versionen` entpackt. Sind die Programmpakete gleich, werden sie übernommen, sonst lädt `npm ci` sie aus dem Internet.
+1. Die neue Version wird in `updates/versionen` entpackt. Sind die Programmpakete gleich, werden sie übernommen und die Kopie mit dem Original verglichen. Sind sie anders, ist die Kopie unvollständig oder lädt die Version damit nicht, holt `npm ci` sie frisch aus dem Internet.
 2. Probestart: Lassen sich alle Programmteile laden? Wenn nicht, bricht das Update ab, bevor etwas verändert wird.
 3. Die App hält an, die Datenbank wird gesichert (`data/sicherung/qwertz-ninja-vor-update-….sqlite`, die letzten 5 bleiben), dann startet die neue Version. Die App ist dabei etwa eine Minute nicht erreichbar.
 4. Gesundheitsprüfung: Antwortet die neue Version nicht innerhalb von 90 Sekunden, wird sie beendet, die Datenbank auf den Stand vor dem Update zurückgespielt und die vorherige Version wieder gestartet. Die Fehlermeldung mit den letzten Zeilen der Programmausgabe steht danach im Admin-Bereich.
+
+**Reihenfolge bei mehreren Geräten:** Zuerst auf dem Mac mini aktualisieren und kurz prüfen (anmelden, eine Übung tippen), erst danach auf dem Raspberry Pi der Schule. Geht dabei etwas schief, trifft es nicht den Unterricht.
 
 Höchstens einmal am Tag fragt der Server bei GitHub nach, ob es eine neuere Version gibt (nur die Versionsnummer, keine Daten). Gibt es eine, zeigt der Menüpunkt **Update** einen Punkt und die Update-Seite einen Hinweis.
 
