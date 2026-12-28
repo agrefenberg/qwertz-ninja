@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { readZip, writeZip, ZipError } from '../server/zip.js';
-import { checkPackage, createUpdater, runningTests, UpdateError } from '../server/update.js';
+import { checkPackage, compareTree, copyTree, createUpdater, runningTests, UpdateError } from '../server/update.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -159,6 +159,46 @@ before(async () => {
 after(() => {
   server.close();
   fs.rmSync(backupDir, { recursive: true, force: true });
+});
+
+test('Programmpakete kopieren: vollständig prüfen, bei Lücken neu installieren', { timeout: 120e3 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qn-pakete-'));
+  try {
+    // copyTree übernimmt alles, compareTree findet fehlende oder veränderte Dateien.
+    const src = path.join(tmp, 'quelle');
+    fs.mkdirSync(path.join(src, 'paket', 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(src, 'paket', 'package.json'), '{}');
+    fs.writeFileSync(path.join(src, 'paket', 'index.js'), 'export default 1;');
+    fs.writeFileSync(path.join(src, 'paket', 'lib', 'a.js'), 'a');
+    fs.symlinkSync('../paket/index.js', path.join(src, 'link.js'));
+    const copy = path.join(tmp, 'kopie');
+    copyTree(src, copy);
+    assert.equal(compareTree(src, copy), '');
+    assert.equal(fs.readlinkSync(path.join(copy, 'link.js')), '../paket/index.js');
+    fs.rmSync(path.join(copy, 'paket', 'index.js'));
+    assert.match(compareTree(src, copy), /index\.js fehlt/);
+    fs.writeFileSync(path.join(copy, 'paket', 'index.js'), 'anders, länger');
+    assert.match(compareTree(src, copy), /weicht ab/);
+
+    // Fehler aus dem Feld: Paketordner werden angelegt, ihre Dateien fehlen (express/ ohne index.js).
+    // Dann installiert das Update die Pakete neu (hier ein Ersatz für npm ci) statt abzubrechen.
+    const lossy = (from, to) => {
+      for (const name of fs.readdirSync(from)) fs.mkdirSync(path.join(to, name), { recursive: true });
+    };
+    const fakeNpm = path.join(tmp, 'npm');
+    fs.writeFileSync(fakeNpm, `#!/bin/sh\necho "$@" >> "${path.join(tmp, 'npm-aufrufe')}"\ncp -R "${path.join(ROOT, 'node_modules')}" node_modules\n`, { mode: 0o755 });
+    const updatesDir = path.join(tmp, 'updates');
+    const sent = [];
+    const u = createUpdater({ updatesDir, supervised: true, codeDir: ROOT, imageDir: ROOT, send: (m) => sent.push(m), npm: fakeNpm, copyModules: lossy });
+    u.stageZip(buildPackage());
+    const { name } = u.start();
+    for (let i = 0; i < 300 && !sent.length && !u.status().verlauf.length; i++) await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(sent, [{ typ: 'update', name, quelle: 'zip' }], JSON.stringify(u.status().verlauf));
+    assert.match(fs.readFileSync(path.join(tmp, 'npm-aufrufe'), 'utf8'), /^ci --omit=dev/);
+    assert.ok(fs.existsSync(path.join(updatesDir, 'versionen', name, 'node_modules', 'express', 'index.js')));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test('Update-Seite: nur Admin, ohne Update-Dienst mit Hinweis', async () => {

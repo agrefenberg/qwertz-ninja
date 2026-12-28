@@ -3,6 +3,7 @@ import { OFFLINE_MESSAGE, append, del, fmtDate, get, h, passwordInput, post, swa
 
 const STEPS = {
   vorbereiten: 'Paket wird vorbereitet',
+  kopieren: 'Programmpakete werden übernommen',
   pakete: 'Programmpakete werden installiert (braucht Internet, kann einige Minuten dauern)',
   probe: 'Neue Version wird probeweise geladen',
   neustart: 'App startet neu, danach folgt die Gesundheitsprüfung (etwa eine Minute)',

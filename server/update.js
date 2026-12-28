@@ -102,6 +102,53 @@ const sameFile = (a, b) => {
   }
 };
 
+// Ordner Datei für Datei kopieren, jeden Eintrag per lstat prüfen. Bewusst nicht fs.cpSync: Dessen schneller
+// Weg in Node 22 übergeht Einträge ohne Fehlermeldung, deren Typ er nicht erkennt. Beim Update auf 88f094b
+// entstand so ein node_modules mit Paketordnern ohne Dateien (express/ ohne index.js).
+export function copyTree(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const name of fs.readdirSync(src)) {
+    const from = path.join(src, name);
+    const to = path.join(dest, name);
+    const st = fs.lstatSync(from);
+    if (st.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), to);
+    else if (st.isDirectory()) copyTree(from, to);
+    else if (st.isFile()) fs.copyFileSync(from, to);
+    else throw new Error(`${from} ist weder Datei noch Ordner.`);
+  }
+}
+
+// Alle Einträge unter einem Ordner: Dateien mit Größe, Verknüpfungen mit Ziel, Ordner.
+function listTree(dir, rel = '', out = new Map()) {
+  for (const name of fs.readdirSync(path.join(dir, rel))) {
+    const r = path.join(rel, name);
+    const st = fs.lstatSync(path.join(dir, r));
+    if (st.isSymbolicLink()) out.set(r, `-> ${fs.readlinkSync(path.join(dir, r))}`);
+    else if (st.isDirectory()) {
+      out.set(r, 'ordner');
+      listTree(dir, r, out);
+    } else out.set(r, st.size);
+  }
+  return out;
+}
+
+// Stimmt die Kopie mit dem Original überein? Gibt die erste Abweichung zurück, sonst ''.
+export function compareTree(src, dest) {
+  let a, b;
+  try {
+    a = listTree(src);
+    b = listTree(dest);
+  } catch (e) {
+    return e.message;
+  }
+  for (const [r, v] of a) {
+    if (!b.has(r)) return `${r} fehlt.`;
+    if (b.get(r) !== v) return `${r} weicht ab.`;
+  }
+  if (b.size !== a.size) return 'Die Kopie enthält zusätzliche Dateien.';
+  return '';
+}
+
 function run(cmd, args, { cwd, timeout }) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -123,7 +170,7 @@ function run(cmd, args, { cwd, timeout }) {
   });
 }
 
-export function createUpdater({ updatesDir = process.env.QN_UPDATES_DIR, supervised = process.env.QN_SUPERVISED === '1', problem = process.env.QN_UPDATES_PROBLEM || '', imageDir = process.env.QN_IMAGE_DIR || CODE_DIR, codeDir = CODE_DIR, send = (m) => process.send?.(m), fetchImpl = globalThis.fetch, npm = 'npm' } = {}) {
+export function createUpdater({ updatesDir = process.env.QN_UPDATES_DIR, supervised = process.env.QN_SUPERVISED === '1', problem = process.env.QN_UPDATES_PROBLEM || '', imageDir = process.env.QN_IMAGE_DIR || CODE_DIR, codeDir = CODE_DIR, send = (m) => process.send?.(m), fetchImpl = globalThis.fetch, npm = 'npm', copyModules = copyTree } = {}) {
   const P = updatesDir ? paths(updatesDir) : null;
   let working = false;
 
@@ -274,16 +321,37 @@ export function createUpdater({ updatesDir = process.env.QN_UPDATES_DIR, supervi
     fs.rmSync(P.inboxMeta, { force: true });
 
     (async () => {
-      if (sameFile(path.join(target, 'package-lock.json'), path.join(codeDir, 'package-lock.json')) && fs.existsSync(path.join(codeDir, 'node_modules'))) {
-        fs.cpSync(path.join(codeDir, 'node_modules'), path.join(target, 'node_modules'), { recursive: true });
-      } else {
+      const modules = path.join(target, 'node_modules');
+      const installPackages = async () => {
         progress('pakete');
+        fs.rmSync(modules, { recursive: true, force: true });
         const r = await run(npm, ['ci', '--omit=dev', '--no-audit', '--no-fund'], { cwd: target, timeout: 10 * 60e3 });
         if (!r.ok) throw Object.assign(new UpdateError('Die benötigten Programmpakete ließen sich nicht installieren (npm ci). Hat der Server Internetzugang?'), { log: r.out });
-      }
+      };
       // Probestart ohne Server: Lassen sich alle Programmteile laden?
+      const probe = () => run(process.execPath, ['--no-warnings', '--input-type=module', '-e', "await import('./server/app.js'); await import('./server/db.js'); process.exit(0);"], { cwd: target, timeout: 60e3 });
+
+      // Gleiche Pakete wie bisher: vorhandene übernehmen (geht ohne Internet) und die Kopie prüfen.
+      let copied = false;
+      const own = path.join(codeDir, 'node_modules');
+      if (sameFile(path.join(target, 'package-lock.json'), path.join(codeDir, 'package-lock.json')) && fs.existsSync(own)) {
+        progress('kopieren');
+        try {
+          copyModules(own, modules);
+          copied = !compareTree(own, modules);
+        } catch {
+          copied = false;
+        }
+      }
+      if (!copied) await installPackages();
       progress('probe');
-      const r = await run(process.execPath, ['--no-warnings', '--input-type=module', '-e', "await import('./server/app.js'); await import('./server/db.js'); process.exit(0);"], { cwd: target, timeout: 60e3 });
+      let r = await probe();
+      // Lädt die Version mit den übernommenen Paketen nicht, einmal mit frisch installierten versuchen.
+      if (!r.ok && copied) {
+        await installPackages();
+        progress('probe');
+        r = await probe();
+      }
       if (!r.ok) throw Object.assign(new UpdateError('Die neue Version lässt sich nicht laden. Es wurde nichts verändert.'), { log: r.out });
       progress('neustart');
       if (!send({ typ: 'update', name, quelle: meta.quelle })) throw new UpdateError('Der Update-Dienst ist nicht erreichbar.');
