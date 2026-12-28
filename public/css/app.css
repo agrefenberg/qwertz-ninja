@@ -610,6 +610,17 @@ button.link {
 .tag-ok {
   background: var(--green);
 }
+.tag-warn {
+  background: var(--yellow);
+}
+.import-list li input {
+  flex: 1 1 16rem;
+  width: auto;
+}
+.import-preview {
+  flex-basis: 100%;
+  margin: 0;
+}
 
 /* Betreiber, Klassencode, VIDIS */
 .join-code {

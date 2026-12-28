@@ -95,6 +95,8 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
   });
 
   app.use(express.static(PUBLIC_DIR, { index: 'index.html', maxAge: 0 }));
+  // Datei-Import: bis zu 30 Texte in einem Rutsch, deshalb mehr Platz als sonst.
+  app.use('/api/texts/import', express.json({ limit: '2mb' }));
   app.use('/api', express.json({ limit: '200kb' }));
 
   // Nur JSON-Anfragen für schreibende Zugriffe (auch ohne Inhalt): Ein fremdes Formular kann diesen Typ nicht
@@ -337,47 +339,117 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
 
   // ---------- Texte ----------
 
-  function visibleTextsFor(user) {
-    if (user.role === 'student') {
-      const cls = user.class_id && db.prepare('SELECT teacher_id FROM classes WHERE id = ?').get(user.class_id);
-      return db
-        .prepare('SELECT id, title, owner_id, length(content) AS length FROM texts WHERE owner_id IS NULL OR owner_id = ? ORDER BY owner_id IS NOT NULL DESC, title')
-        .all(cls ? cls.teacher_id : -1);
-    }
-    return db
-      .prepare('SELECT id, title, owner_id, length(content) AS length FROM texts WHERE owner_id IS NULL OR owner_id = ? ORDER BY owner_id IS NOT NULL DESC, title')
-      .all(user.id);
+  // Sichtbar sind die mitgelieferten Texte, die eigenen und die geteilten Texte anderer Lehrkräfte
+  // derselben Schule. Schülerinnen und Schüler sehen, was ihre Lehrkraft sieht.
+  const VISIBLE_TEXTS = `SELECT t.id, t.title, t.owner_id, t.shared, length(t.content) AS length, o.display_name AS owner_name
+     FROM texts t LEFT JOIN users o ON o.id = t.owner_id
+     WHERE t.owner_id IS NULL OR t.owner_id = :me OR (t.shared = 1 AND o.school_id = :school)`;
+
+  function textViewer(user) {
+    if (user.role !== 'student') return { me: user.id, school: user.school_id ?? -1 };
+    const cls = user.class_id && db.prepare('SELECT c.teacher_id, t.school_id FROM classes c JOIN users t ON t.id = c.teacher_id WHERE c.id = ?').get(user.class_id);
+    return cls ? { me: cls.teacher_id, school: cls.school_id ?? -1 } : { me: -1, school: -1 };
   }
 
+  function visibleTextsFor(user) {
+    return db.prepare(`${VISIBLE_TEXTS} ORDER BY t.owner_id IS NOT NULL DESC, t.title`).all(textViewer(user));
+  }
+
+  // Aufgaben anderer Lehrkräfte, die diesen Text verwenden. Solange es welche gibt, bleibt ein geteilter
+  // Text geteilt und unverändert, sonst verschwänden fremde Aufgaben (ON DELETE CASCADE) oder ihr Text änderte sich.
+  function foreignUses(textId, ownerId) {
+    return db.prepare('SELECT COUNT(*) AS n FROM assignments a JOIN classes c ON c.id = a.class_id WHERE a.text_id = ? AND c.teacher_id <> ?').get(textId, ownerId).n;
+  }
+  const inUseMsg = (n) =>
+    `Andere Lehrkräfte verwenden diesen Text in ${n === 1 ? 'einer Aufgabe' : `${n} Aufgaben`}. Er kann deshalb nicht gelöscht, geändert oder aus dem Schulpool genommen werden. Lege für Änderungen einen neuen Text an.`;
+
+  const TEXT_MIN = 400;
+  const TEXT_MAX = 1500;
+  const flag = (v) => v === true || v === 1 || v === '1' || v === 'on' || v === 'true';
+
   app.get('/api/texts', auth(), (req, res) => {
-    res.json(visibleTextsFor(req.user).map((t) => ({ ...t, own: t.owner_id !== null })));
+    const me = textViewer(req.user).me;
+    res.json(
+      visibleTextsFor(req.user).map(({ owner_name, ...t }) => ({
+        ...t,
+        shared: !!t.shared,
+        own: t.owner_id !== null,
+        mine: t.owner_id !== null && t.owner_id === me,
+        // Länge außerhalb der Vorgabe 400–1500 Zeichen: nur markieren, nicht verhindern
+        lengthHint: t.owner_id === null ? null : t.length < TEXT_MIN ? 'short' : t.length > TEXT_MAX ? 'long' : null,
+        ...(req.user.role === 'student' ? {} : { ownerName: t.owner_id !== null && t.owner_id !== me ? owner_name : null }),
+      }))
+    );
   });
 
   app.get('/api/texts/:id', auth(), (req, res) => {
     const id = int(req.params.id);
     if (!visibleTextsFor(req.user).some((t) => t.id === id)) throw notFound();
-    res.json(db.prepare('SELECT id, title, content, owner_id FROM texts WHERE id = ?').get(id));
+    const t = db.prepare('SELECT id, title, content, owner_id, shared FROM texts WHERE id = ?').get(id);
+    res.json({ ...t, shared: !!t.shared });
   });
 
+  function readText(b) {
+    const title = str(b.title, { max: 120, name: 'Titel' });
+    const content = normalizeText(str(b.content, { max: 20000, min: 20, name: 'Text' }));
+    if (content.length < 20) throw bad('Text ist zu kurz (mindestens 20 Zeichen).');
+    return { title, content };
+  }
+
   app.post('/api/texts', auth('teacher'), (req, res) => {
-    const title = str(req.body.title, { max: 120, name: 'Titel' });
-    const content = normalizeText(str(req.body.content, { max: 20000, min: 20, name: 'Text' }));
-    const r = db.prepare('INSERT INTO texts (title, content, owner_id, created_at) VALUES (?, ?, ?, ?)').run(title, content, req.user.id, Date.now());
-    res.json({ id: Number(r.lastInsertRowid) });
+    const { title, content } = readText(req.body);
+    const r = db
+      .prepare('INSERT INTO texts (title, content, owner_id, shared, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(title, content, req.user.id, flag(req.body.shared) ? 1 : 0, Date.now());
+    res.json({ id: Number(r.lastInsertRowid), length: content.length });
+  });
+
+  // Mehrere Texte auf einmal, z. B. aus hochgeladenen .txt- oder .md-Dateien (im Browser gelesen).
+  // Alles oder nichts: Ist ein Text ungültig, wird keiner gespeichert.
+  app.post('/api/texts/import', auth('teacher'), (req, res) => {
+    const list = Array.isArray(req.body.texts) ? req.body.texts : [];
+    if (!list.length) throw bad('Keine Texte zum Importieren.');
+    if (list.length > 30) throw bad('Höchstens 30 Texte auf einmal.');
+    const parsed = list.map((t, i) => {
+      try {
+        return readText(t || {});
+      } catch (err) {
+        throw bad(`Text ${i + 1}${t?.title ? ` („${String(t.title).slice(0, 60)}“)` : ''}: ${err.message}`);
+      }
+    });
+    const shared = req.body.shared === undefined ? 1 : flag(req.body.shared) ? 1 : 0;
+    const insert = db.prepare('INSERT INTO texts (title, content, owner_id, shared, created_at) VALUES (?, ?, ?, ?, ?)');
+    const now = Date.now();
+    const ids = [];
+    tx(db, () => {
+      for (const t of parsed) ids.push(Number(insert.run(t.title, t.content, req.user.id, shared, now).lastInsertRowid));
+    });
+    res.json({
+      imported: parsed.map((t, i) => ({ id: ids[i], title: t.title, length: t.content.length, lengthHint: t.content.length < TEXT_MIN ? 'short' : t.content.length > TEXT_MAX ? 'long' : null })),
+    });
   });
 
   app.put('/api/texts/:id', auth('teacher'), (req, res) => {
     const id = int(req.params.id);
-    const title = str(req.body.title, { max: 120, name: 'Titel' });
-    const content = normalizeText(str(req.body.content, { max: 20000, min: 20, name: 'Text' }));
-    const r = db.prepare('UPDATE texts SET title = ?, content = ? WHERE id = ? AND owner_id = ?').run(title, content, id, req.user.id);
-    if (!r.changes) throw notFound();
+    const old = db.prepare('SELECT * FROM texts WHERE id = ? AND owner_id = ?').get(id, req.user.id);
+    if (!old) throw notFound();
+    const { title, content } = readText(req.body);
+    const shared = req.body.shared === undefined ? old.shared : flag(req.body.shared) ? 1 : 0;
+    if (old.shared && (content !== old.content || !shared)) {
+      const n = foreignUses(id, req.user.id);
+      if (n) throw bad(inUseMsg(n));
+    }
+    db.prepare('UPDATE texts SET title = ?, content = ?, shared = ? WHERE id = ?').run(title, content, shared, id);
     res.json({ ok: true });
   });
 
   app.delete('/api/texts/:id', auth('teacher'), (req, res) => {
-    const r = db.prepare('DELETE FROM texts WHERE id = ? AND owner_id = ?').run(int(req.params.id), req.user.id);
-    if (!r.changes) throw notFound();
+    const id = int(req.params.id);
+    const old = db.prepare('SELECT * FROM texts WHERE id = ? AND owner_id = ?').get(id, req.user.id);
+    if (!old) throw notFound();
+    const n = foreignUses(id, req.user.id);
+    if (n) throw bad(inUseMsg(n));
+    db.prepare('DELETE FROM texts WHERE id = ?').run(id);
     res.json({ ok: true });
   });
 
@@ -1189,6 +1261,15 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
     const t = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'teacher' AND school_id = ?").get(int(req.params.id), req.user.school_id);
     if (!t) throw notFound();
     tx(db, () => {
+      // Geteilte Texte, die andere Lehrkräfte in Aufgaben nutzen, gehen an eine dieser Lehrkräfte über,
+      // damit deren Aufgaben nicht mitgelöscht werden.
+      const used = db
+        .prepare(
+          `SELECT t.id, MIN(c.teacher_id) AS heir FROM texts t JOIN assignments a ON a.text_id = t.id JOIN classes c ON c.id = a.class_id
+           WHERE t.owner_id = ? AND t.shared = 1 AND c.teacher_id <> ? GROUP BY t.id`
+        )
+        .all(t.id, t.id);
+      for (const u of used) db.prepare('UPDATE texts SET owner_id = ? WHERE id = ?').run(u.heir, u.id);
       // Klassen und Schülerkonten der Lehrkraft gehen mit.
       for (const c of db.prepare('SELECT id FROM classes WHERE teacher_id = ?').all(t.id)) db.prepare('DELETE FROM users WHERE class_id = ?').run(c.id);
       db.prepare('DELETE FROM users WHERE id = ?').run(t.id);
@@ -1283,7 +1364,10 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
   function composeFor(req, s, scheme) {
     const textId = int(s.textId, { min: 1, name: 'Text' });
     if (!visibleTextsFor(req.user).some((t) => t.id === textId)) throw bad('Text nicht gefunden.');
-    const all = db.prepare('SELECT id, title, content, builtin_key FROM texts WHERE owner_id IS NULL OR owner_id = ?').all(req.user.id);
+    const all = db
+      .prepare(`SELECT t.id, t.title, t.content, t.builtin_key FROM texts t LEFT JOIN users o ON o.id = t.owner_id
+                WHERE t.owner_id IS NULL OR t.owner_id = :me OR (t.shared = 1 AND o.school_id = :school)`)
+      .all(textViewer(req.user));
     const start = all.find((t) => t.id === textId);
     // Lange Texte zuerst, dann der Rest in fester Reihenfolge.
     const others = all.filter((t) => t.id !== textId).sort((x, y) => y.content.length - x.content.length || x.id - y.id);

@@ -76,6 +76,8 @@ CREATE TABLE IF NOT EXISTS texts (
   content TEXT NOT NULL,
   owner_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
   builtin_key TEXT UNIQUE,
+  -- 1 = für alle Lehrkräfte derselben Schule sichtbar (z. B. per Datei hochgeladen)
+  shared INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 
@@ -256,6 +258,7 @@ function migrate(db) {
   if (!has('test_attempts', 'typed')) db.exec("ALTER TABLE test_attempts ADD COLUMN typed TEXT NOT NULL DEFAULT ''");
   if (!has('test_attempts', 'saved_at')) db.exec('ALTER TABLE test_attempts ADD COLUMN saved_at INTEGER');
   if (!has('plns', 'settings')) db.exec('ALTER TABLE plns ADD COLUMN settings TEXT');
+  if (!has('texts', 'shared')) db.exec('ALTER TABLE texts ADD COLUMN shared INTEGER NOT NULL DEFAULT 0');
   if (!has('users', 'school_id')) db.exec('ALTER TABLE users ADD COLUMN school_id INTEGER REFERENCES schools(id) ON DELETE CASCADE');
   if (!has('users', 'external_id')) db.exec('ALTER TABLE users ADD COLUMN external_id TEXT');
   if (!has('classes', 'join_code')) db.exec('ALTER TABLE classes ADD COLUMN join_code TEXT');
