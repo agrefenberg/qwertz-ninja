@@ -2467,3 +2467,40 @@ body.exam-mode .site-footer {
   background: var(--coral);
   vertical-align: 0.15rem;
 }
+
+/* ---------- Kennzeichnung von Texten ---------- */
+.tag-letters {
+  background: var(--green);
+}
+.tag-digits {
+  background: var(--blue);
+}
+.tag-special {
+  background: var(--pink);
+}
+.kind-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.kind-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+}
+.kind-btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+[data-kind-filter='letters'] [data-kinds]:not([data-kinds~='letters']),
+[data-kind-filter='digits'] [data-kinds]:not([data-kinds~='digits']),
+[data-kind-filter='special'] [data-kinds]:not([data-kinds~='special']) {
+  display: none;
+}
+.tile .kind-pills {
+  margin-top: auto;
+}
+.tile .tag {
+  box-shadow: 0 0 0 2px var(--ink);
+}

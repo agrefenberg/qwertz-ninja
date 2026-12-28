@@ -1,3 +1,4 @@
+import { TEXT_KINDS } from './text-level.js';
 // Kleine Helfer für DOM und Server-Zugriffe.
 
 export const OFFLINE_MESSAGE = 'Keine Verbindung zum Server. Bitte prüfe das Netz und versuche es erneut.';
@@ -228,4 +229,35 @@ export function sparkline(values, { width = 560, height = 140, label = '' } = {}
   Object.entries({ cx: x(values.length - 1), cy: y(values.at(-1)), r: 4, class: 'dot' }).forEach(([k, val]) => last.setAttribute(k, val));
   svg.append(last);
   return svg;
+}
+
+// ---------- Kennzeichnung von Texten (Nur Buchstaben, Zahlen, Sonderzeichen) ----------
+
+export function kindPills(kinds) {
+  return h(
+    'span.kind-pills',
+    TEXT_KINDS.filter((k) => kinds.includes(k.kind)).map((k) => h(`span.tag.tag-${k.kind}`, { title: k.hint }, k.name))
+  );
+}
+
+// Filterknöpfe. Gefiltert wird per CSS: Elemente mit data-kinds innerhalb von scope werden
+// ausgeblendet, wenn sie die gewählte Kennzeichnung nicht tragen.
+export function kindFilter(scope) {
+  const buttons = [{ kind: '', name: 'Alle' }, ...TEXT_KINDS].map((k) =>
+    h(
+      'button.small.kind-btn',
+      {
+        type: 'button',
+        title: k.hint,
+        'aria-pressed': k.kind ? 'false' : 'true',
+        onclick: () => {
+          if (k.kind) scope.dataset.kindFilter = k.kind;
+          else delete scope.dataset.kindFilter;
+          for (const b of buttons) b.setAttribute('aria-pressed', b.textContent === k.name ? 'true' : 'false');
+        },
+      },
+      k.name
+    )
+  );
+  return h('div.kind-filter', { role: 'group', 'aria-label': 'Texte filtern' }, buttons);
 }

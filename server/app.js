@@ -29,6 +29,7 @@ import { templateWords } from '../public/js/spelling.js';
 import { misspelled } from './rechtschreibung.js';
 import { writePlnPdf } from './pln-pdf.js';
 import { LESSONS, lessonById, starsFor, PASS_ERROR_RATE, PASS_ERROR_RATE_MAX } from '../public/js/course.js';
+import { textKinds, textRank } from '../public/js/text-level.js';
 import { GAMES, gameById, gamesAccess, validGamesAfter } from '../public/js/game-rules.js';
 import { updateRoutes } from './update.js';
 
@@ -341,7 +342,7 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
 
   // Sichtbar sind die mitgelieferten Texte, die eigenen und die geteilten Texte anderer Lehrkräfte
   // derselben Schule. Schülerinnen und Schüler sehen, was ihre Lehrkraft sieht.
-  const VISIBLE_TEXTS = `SELECT t.id, t.title, t.owner_id, t.shared, length(t.content) AS length, o.display_name AS owner_name
+  const VISIBLE_TEXTS = `SELECT t.id, t.title, t.owner_id, t.shared, length(t.content) AS length, t.content, o.display_name AS owner_name
      FROM texts t LEFT JOIN users o ON o.id = t.owner_id
      WHERE t.owner_id IS NULL OR t.owner_id = :me OR (t.shared = 1 AND o.school_id = :school)`;
 
@@ -352,7 +353,12 @@ export function createApp(db, { secureCookies = false, vidis = null, trustProxy 
   }
 
   function visibleTextsFor(user) {
-    return db.prepare(`${VISIBLE_TEXTS} ORDER BY t.owner_id IS NOT NULL DESC, t.title`).all(textViewer(user));
+    // Eigene Texte zuerst, dann von leicht nach schwer (nach dem Inhalt), innerhalb einer Gruppe nach Titel
+    return db
+      .prepare(`${VISIBLE_TEXTS} ORDER BY t.owner_id IS NOT NULL DESC, t.title`)
+      .all(textViewer(user))
+      .map(({ content, ...t }) => ({ ...t, kinds: textKinds(content) }))
+      .sort((a, b) => (b.owner_id !== null) - (a.owner_id !== null) || textRank(a.kinds) - textRank(b.kinds));
   }
 
   // Aufgaben anderer Lehrkräfte, die diesen Text verwenden. Solange es welche gibt, bleibt ein geteilter
