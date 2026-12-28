@@ -1,3 +1,4 @@
+import { TEXT_LEVELS, levelInfo } from './text-level.js';
 // Kleine Helfer für DOM und Server-Zugriffe.
 
 export const OFFLINE_MESSAGE = 'Keine Verbindung zum Server. Bitte prüfe das Netz und versuche es erneut.';
@@ -228,4 +229,33 @@ export function sparkline(values, { width = 560, height = 140, label = '' } = {}
   Object.entries({ cx: x(values.length - 1), cy: y(values.at(-1)), r: 4, class: 'dot' }).forEach(([k, val]) => last.setAttribute(k, val));
   svg.append(last);
   return svg;
+}
+
+// ---------- Schwierigkeitsstufe von Texten ----------
+
+export function levelTag(level) {
+  const l = levelInfo(level);
+  return h(`span.tag.tag-level-${l.level}`, { title: l.hint }, `Stufe ${l.level} · ${l.name}`);
+}
+
+// Filterknöpfe „Alle / Stufe 1 / 2 / 3“. Gefiltert wird per CSS: Elemente mit data-level innerhalb
+// von scope werden ausgeblendet, wenn sie nicht zur gewählten Stufe passen.
+export function levelFilter(scope) {
+  const buttons = [{ level: 0, name: 'Alle' }, ...TEXT_LEVELS].map((l) =>
+    h(
+      'button.small.level-btn',
+      {
+        type: 'button',
+        title: l.hint,
+        'aria-pressed': l.level === 0 ? 'true' : 'false',
+        onclick: () => {
+          if (l.level) scope.dataset.levelFilter = l.level;
+          else delete scope.dataset.levelFilter;
+          for (const b of buttons) b.setAttribute('aria-pressed', b === buttons[l.level] ? 'true' : 'false');
+        },
+      },
+      l.level ? `Stufe ${l.level} · ${l.name}` : l.name
+    )
+  );
+  return h('div.level-filter', { role: 'group', 'aria-label': 'Nach Schwierigkeit filtern' }, h('span.muted.small', 'Schwierigkeit: '), buttons);
 }

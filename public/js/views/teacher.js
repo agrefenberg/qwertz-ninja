@@ -1,4 +1,5 @@
-import { append, del, errorBox, fmtDate, fmtDuration, fmtNum, fmtRate, formData, get, h, passwordInput, patch, post, put, swapView, toast } from '../ui.js';
+import { append, del, errorBox, fmtDate, fmtDuration, fmtNum, fmtRate, formData, get, h, levelFilter, levelTag, passwordInput, patch, post, put, swapView, toast } from '../ui.js';
+import { levelInfo, textLevel } from '../text-level.js';
 import { enterStudentView, refreshMe, state } from '../app.js';
 import { errorAnalysis, stars } from './student.js';
 import { plnSection } from './pln.js';
@@ -350,7 +351,7 @@ function assignmentForm(classId, texts, schemes, reload) {
       h('label', 'Art', typeSel),
       h('label', 'Titel', h('input', { name: 'title', required: true, maxlength: 120, placeholder: 'z. B. Lernzielkontrolle 1' }))
     ),
-    h('label', 'Text', h('select', { name: 'textId', required: true }, texts.map((t) => h('option', { value: t.id }, `${t.title}${textOrigin(t)} · ${t.length} Zeichen`)))),
+    h('label', 'Text', h('select', { name: 'textId', required: true }, texts.map((t) => h('option', { value: t.id }, `${t.title}${textOrigin(t)} · Stufe ${t.level} ${levelInfo(t.level).name} · ${t.length} Zeichen`)))),
     testFields,
     exerciseFields,
     h('label', 'Frist (optional)', h('input', { name: 'dueAt', type: 'datetime-local' })),
@@ -578,6 +579,7 @@ function importCard(reload) {
                 'li',
                 h('input', { value: it.title, maxlength: 120, disabled: bad, 'aria-label': `Titel für ${it.file}`, oninput: (e) => (it.title = e.target.value) }),
                 h('span.muted.small', `${it.file} · ${it.length} Zeichen`),
+                it.length ? levelTag(textLevel(it.content)) : null,
                 lengthTag(it.hint),
                 bad ? h('span.muted.small', 'wird übersprungen') : null,
                 h('p.import-preview.muted.small', it.content.slice(0, 160) + (it.content.length > 160 ? ' …' : ''))
@@ -630,7 +632,7 @@ export async function textsView(app) {
     const counter = h('span.muted.small');
     const count = () => {
       const n = content.value.replace(/\s+/g, ' ').trim().length;
-      counter.replaceChildren(...[`${n} Zeichen `, lengthTag(n ? lengthHint(n) : null)].filter(Boolean));
+      counter.replaceChildren(...[`${n} Zeichen `, n ? levelTag(textLevel(content.value)) : null, ' ', lengthTag(n ? lengthHint(n) : null)].filter(Boolean));
     };
     count();
     const form = h(
@@ -664,6 +666,11 @@ export async function textsView(app) {
   const editorSlot = h('div', editor());
   append(app, 
     h('h1', 'Texte'),
+    h(
+      'p.muted.small',
+      'Die Stufe ergibt sich automatisch aus dem Inhalt: Stufe 1 nur Buchstaben mit Punkt und Komma, Stufe 2 zusätzlich Ziffern, Stufe 3 weitere Zeichen wie - : " ? ! @ € ( ). Die Listen sind von leicht nach schwer sortiert.'
+    ),
+    levelFilter(app),
     h('h2', 'Eigene Texte'),
     own.length
       ? h(
@@ -671,8 +678,10 @@ export async function textsView(app) {
           own.map((t) =>
             h(
               'li',
+              { 'data-level': t.level },
               h('strong', t.title),
               h('span.muted.small', ` · ${t.length} Zeichen `),
+              levelTag(t.level),
               t.shared ? h('span.tag', { title: 'Alle Lehrkräfte deiner Schule sehen diesen Text.' }, 'Schulpool') : null,
               lengthTag(t.lengthHint),
               h('button.small', { onclick: async () => editorSlot.replaceChildren(editor(await get(`/api/texts/${t.id}`))) }, 'Bearbeiten'),
@@ -687,11 +696,11 @@ export async function textsView(app) {
       ? [
           h('h2', 'Schulpool: Texte anderer Lehrkräfte'),
           h('p.muted.small', 'Diese Texte haben Lehrkräfte deiner Schule freigegeben. Du kannst sie in Aufgaben, Tests und PLN verwenden; ändern kann sie nur, wer sie angelegt hat.'),
-          h('ul.list', pool.map((t) => h('li', t.title, h('span.muted.small', ` · ${t.length} Zeichen · von ${t.ownerName || 'einer Lehrkraft'} `), lengthTag(t.lengthHint)))),
+          h('ul.list', pool.map((t) => h('li', { 'data-level': t.level }, t.title, h('span.muted.small', ` · ${t.length} Zeichen · von ${t.ownerName || 'einer Lehrkraft'} `), levelTag(t.level), lengthTag(t.lengthHint)))),
         ]
       : null,
     h('h2', 'Mitgelieferte Textsammlung'),
-    h('ul.list', builtin.map((t) => h('li', t.title, h('span.muted.small', ` · ${t.length} Zeichen`))))
+    h('ul.list', builtin.map((t) => h('li', { 'data-level': t.level }, t.title, h('span.muted.small', ` · ${t.length} Zeichen `), levelTag(t.level))))
   );
 }
 

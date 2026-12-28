@@ -157,4 +157,34 @@ export const BUILTIN_TEXTS = [
     content:
       'Kaum ein Land hat so viele Brotsorten wie Deutschland. Mehr als dreitausend Sorten sind beim Deutschen Brotinstitut verzeichnet, vom hellen Weizenbrot bis zum dunklen Vollkornbrot. Am Anfang steht das Getreide. Weizen, Roggen oder Dinkel werden im Sommer geerntet, wenn die Körner reif und trocken sind. In der Mühle werden die Körner gereinigt und zwischen schweren Walzen zu Mehl gemahlen. Je nachdem, wie viel von der Schale im Mehl bleibt, ist es heller oder dunkler. In der Backstube beginnt die Arbeit meist schon mitten in der Nacht. Die Bäckerin mischt Mehl, Wasser, Salz und ein Triebmittel zu einem Teig. Für Weizenbrot verwendet man meist Hefe, für Roggenbrot dagegen Sauerteig, der dem Brot seinen leicht säuerlichen Geschmack gibt. Der Teig wird kräftig geknetet und muss danach ruhen und aufgehen. Dabei bilden sich viele kleine Gasbläschen, die das Brot später locker machen. Anschließend wird der Teig geteilt, zu Laiben geformt und bei über zweihundert Grad gebacken, bis eine knusprige Kruste entsteht. Leider wird noch immer viel Brot weggeworfen. Dabei lässt sich altes Brot gut für Semmelknödel, Brotsuppe oder Paniermehl verwenden. In einem Brotkasten aus Holz oder Ton bleibt es außerdem länger frisch.',
   },
+  {
+    key: 'pausenhof',
+    title: 'Der Pausenhof',
+    content:
+      'Wenn es zur großen Pause klingelt, wird es auf dem Hof sofort laut. Die Jüngeren rennen zum Klettergerüst, die Älteren stehen in kleinen Gruppen beisammen und erzählen vom Wochenende. Am Kiosk gibt es belegte Semmeln, Brezen und warmen Tee. Zwei Lehrkräfte gehen langsam über den Hof und behalten alles im Blick. In einer Ecke spielen einige Kinder Fangen, in einer anderen wird ein Ball hin und her geworfen. Wer seine Ruhe haben will, setzt sich auf die Bank unter der großen Linde. Nach zwanzig Minuten ertönt der Gong, und alle kehren gemächlich in ihre Klassenzimmer zurück.',
+  },
+  {
+    key: 'herbstwald',
+    title: 'Ein Morgen im Herbstwald',
+    content:
+      'Früh am Morgen liegt dichter Nebel über dem Wald. Die Luft ist kühl und riecht nach feuchter Erde und nassem Laub. Zwischen den Buchen leuchten die Blätter gelb, orange und rot. Ein Eichhörnchen huscht über den Weg und verschwindet mit einer Nuss im Maul hinter einem Baumstamm. Weiter oben klopft ein Specht gleichmäßig gegen die Rinde. Am Wegrand wachsen Pilze, doch man sollte nur die sammeln, die man sicher kennt. Langsam bricht die Sonne durch den Nebel, und die Tropfen an den Spinnweben glitzern wie kleine Perlen. Wer jetzt still stehen bleibt, hört nur das leise Rascheln der Blätter.',
+  },
+  {
+    key: 'fahrradpflege',
+    title: 'Das Fahrrad richtig pflegen',
+    content:
+      'Ein Fahrrad bleibt nur dann sicher, wenn man es regelmäßig pflegt. Zuerst prüft man den Luftdruck in den Reifen, denn zu weiche Reifen machen das Fahren mühsam. Danach kommen die Bremsen an die Reihe. Sie müssen kräftig greifen, ohne zu quietschen. Die Kette sollte sauber sein und gelegentlich ein paar Tropfen Öl bekommen. Wichtig ist auch das Licht, vor allem in der dunklen Jahreszeit. Vorne leuchtet es weiß, hinten rot, und die Reflektoren an den Speichen sorgen dafür, dass man auch von der Seite gesehen wird. Wer sein Rad so behandelt, hat viele Jahre Freude daran.',
+  },
+  {
+    key: 'bibliothek',
+    title: 'In der Bibliothek',
+    content:
+      'Die Stadtbibliothek ist ein ruhiger Ort mitten im Trubel der Innenstadt. In langen Regalen stehen Romane, Sachbücher, Comics und Zeitschriften. Wer etwas sucht, kann am Computer im Katalog nachsehen oder einfach eine Mitarbeiterin fragen. Mit einem Leseausweis darf man die meisten Bücher für einige Wochen mit nach Hause nehmen. An großen Tischen sitzen Schülerinnen und Schüler, die für eine Prüfung lernen oder an einem Referat arbeiten. In der Kinderecke liegen bunte Kissen, auf denen die Kleinen in Bilderbüchern blättern. Viele merken erst hier, wie entspannend es sein kann, eine Stunde lang nur zu lesen.',
+  },
+  {
+    key: 'wochenmarkt',
+    title: 'Auf dem Wochenmarkt',
+    content:
+      'Jeden Samstag verwandelt sich der Marktplatz in ein buntes Durcheinander aus Ständen und Stimmen. Die Bauern aus der Umgebung bieten frisches Gemüse, Obst und Eier an. Beim Käsehändler darf man oft ein kleines Stück probieren, bevor man sich entscheidet. Am Blumenstand duftet es nach Rosen und Lavendel. Viele Kundinnen und Kunden bringen ihre eigenen Körbe und Taschen mit, damit möglichst wenig Verpackung anfällt. Wer regional einkauft, unterstützt die Betriebe in der Nähe und bekommt Lebensmittel, die keinen weiten Weg hinter sich haben. Gegen Mittag werden die Stände abgebaut, und der Platz wird wieder still.',
+  },
 ];

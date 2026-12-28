@@ -2467,3 +2467,34 @@ body.exam-mode .site-footer {
   background: var(--coral);
   vertical-align: 0.15rem;
 }
+
+/* ---------- Schwierigkeitsstufen von Texten ---------- */
+.tag-level-1 {
+  background: var(--green);
+}
+.tag-level-2 {
+  background: var(--blue);
+}
+.tag-level-3 {
+  background: var(--pink);
+}
+.level-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+}
+.level-btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+[data-level-filter='1'] [data-level]:not([data-level='1']),
+[data-level-filter='2'] [data-level]:not([data-level='2']),
+[data-level-filter='3'] [data-level]:not([data-level='3']) {
+  display: none;
+}
+.tile .tag {
+  align-self: flex-start;
+  box-shadow: 0 0 0 2px var(--ink);
+}
